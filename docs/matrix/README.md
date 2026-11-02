@@ -208,7 +208,7 @@ kimi_linear_layer / bd=4 的拆分（ms）：fwd_kernels 1.314 · caches_host_si
 
 ## 缺口
 
-P0 3 项 · P1 27 项 · P2 16 项 · 已解决 13 项 · 共 59 项
+P0 4 项 · P1 26 项 · P2 17 项 · 已解决 13 项 · 共 60 项
 
 **第一期里程碑**：第一期五项已全部有结论，并补齐了同机性能对比：aclnn 编译、runtime 桥、kda_fwd 接线、KDA 本地基线均实测通过；自编译算子在 block_dim=4 下比 torch_npu 组合快 4.43x（kimi_linear_layer）/ 2.38x（long_context T=4096）/ 19.7x（smoke）。过程中修掉两个自己的 bug（bridge-per-call-overhead、op-name-collision-in-process），它们先后让 block_dim 的效果被完全掩盖。当前最大的性能项是 block-dim-ceiling（已升 P1）：扩展性一路线性到契约上限 4，而硬件有 28 cube。第二期的前置障碍 kda-fwd-bwd-dtype-mismatch 已量化（降 P2）。
 
@@ -237,24 +237,24 @@ P0 3 项 · P1 27 项 · P2 16 项 · 已解决 13 项 · 共 59 项
 
 | 算子族 | P0 | P1 | P2 |
 |---|---|---|---|
-| KDA | `c1-multihead-o-corrupt`<br>`ascriptor-gm-transfer-two-slice-row-gap`<br>`a5-fp32-cube-matmul-inherits-hf32` | `decode-call-overhead`<br>`decode-layer-overhead`<br>`fused-recurrent-missing`<br>`no-varlen`<br>`no-tail-path`<br>`block-dim-ceiling`<br>`qk-l2norm-not-in-kernel`<br>`state-layout-k-first`<br>`kda-bwd-inverse-mm-mutex-over-budget`<br>`a2-splitk-fp32-cube`<br>`a2-splitk-bf16-fp16-unsettled`<br>`a2-cast-blkstride-sim-blind`<br>`kda-bwd-scan-dh0-nondeterministic`<br>`kda-prep-backward-training-step-slowdown`<br>`a2-kda-bwd-gcumsum-bf16-precision` | `kda-fwd-bwd-dtype-mismatch`<br>`npu-builtin-ops-missing`<br>`fixed-kv-128`<br>`asymmetric-kv-dim`<br>`kernel-nd2nz-suboptimal`<br>`fwd-caches-not-emitted`<br>`modules-are-torch-not-kernels`<br>`stable-unit-no-harness`<br>`gate-span-still-bounded`<br>`a2-sim-vs-toolchain-blind-spots`<br>`a2-autosync-missing-cross-pipe-guards`<br>`a2-kda-bwd-pair-checkpoint-thin-margin`<br>`kda-prep-nearzero-output-underflow`<br>`kda-prep-backward-endpoint-disclosures`<br>`pkda-fp32-host-domain-validation-unregistered`<br>`soc-defaults-a5-outside-kda` |
+| KDA | `c1-multihead-o-corrupt`<br>`decode-call-overhead`<br>`ascriptor-gm-transfer-two-slice-row-gap`<br>`a5-fp32-cube-matmul-inherits-hf32` | `decode-layer-overhead`<br>`fused-recurrent-missing`<br>`no-varlen`<br>`no-tail-path`<br>`block-dim-ceiling`<br>`qk-l2norm-not-in-kernel`<br>`state-layout-k-first`<br>`kda-bwd-inverse-mm-mutex-over-budget`<br>`a2-splitk-fp32-cube`<br>`a2-splitk-bf16-fp16-unsettled`<br>`a2-cast-blkstride-sim-blind`<br>`kda-bwd-scan-dh0-nondeterministic`<br>`kda-prep-backward-training-step-slowdown`<br>`a2-kda-bwd-gcumsum-bf16-precision` | `kda-fwd-bwd-dtype-mismatch`<br>`npu-builtin-ops-missing`<br>`fixed-kv-128`<br>`asymmetric-kv-dim`<br>`kernel-nd2nz-suboptimal`<br>`fwd-caches-not-emitted`<br>`modules-are-torch-not-kernels`<br>`stable-unit-no-harness`<br>`gate-span-still-bounded`<br>`a2-sim-vs-toolchain-blind-spots`<br>`a2-autosync-missing-cross-pipe-guards`<br>`a2-kda-bwd-pair-checkpoint-thin-margin`<br>`kda-prep-nearzero-output-underflow`<br>`kda-prep-backward-endpoint-disclosures`<br>`pkda-fp32-host-domain-validation-unregistered`<br>`soc-defaults-a5-outside-kda`<br>`kda-decode-onchip-state-across-steps` |
 | GDN | `ascriptor-gm-transfer-two-slice-row-gap` | `gdn-no-gqa`<br>`layout-not-token-major`<br>`nonzero-initial-state`<br>`d-initial-state-absent`<br>`state-dtype-bf16`<br>`fused-recurrent-missing`<br>`no-varlen`<br>`scale-param-no-slot`<br>`no-tail-path`<br>`block-dim-ceiling`<br>`a2-splitk-fp32-cube`<br>`a2-splitk-bf16-fp16-unsettled`<br>`gdr-v-domain-never-validated`<br>`gdr-b1-enforced-mid-chain`<br>`gdr-inference-fwd-no-domain-validation` | `npu-builtin-ops-missing`<br>`fixed-kv-128`<br>`asymmetric-kv-dim`<br>`soc-defaults-a5-outside-kda` |
 | GDN-2 | `ascriptor-gm-transfer-two-slice-row-gap` | `no-varlen`<br>`no-tail-path`<br>`gdn2-abi-not-gdn`<br>`gdn2-chunk-gate-range`<br>`gdn2-decode-fragmentation` | `npu-builtin-ops-missing`<br>`fixed-kv-128`<br>`asymmetric-kv-dim`<br>`modules-are-torch-not-kernels`<br>`soc-defaults-a5-outside-kda` |
 | DeltaNet | `ascriptor-gm-transfer-two-slice-row-gap` | `layout-not-token-major`<br>`nonzero-initial-state`<br>`d-initial-state-absent`<br>`fused-recurrent-missing`<br>`no-varlen`<br>`scale-param-no-slot`<br>`no-tail-path` | `npu-builtin-ops-missing`<br>`fixed-kv-128`<br>`asymmetric-kv-dim` |
 
 ### 待统一修复的 kernel 问题
 
-> **kernel 源码层面的问题统一修一轮，不零散改。** 这是 2026-09-11 定的：发现一条就去改一条，会在 ascriptor 侧留下一串互相干扰的小改动，而且每改一次都要重跑全部 case。做法：发现时把它记进本表并打 `requires_kernel_change`，本仓侧先按 AGENTS.md §7 **装闸报错或记为声明限制**，保证不静默出错；等攒够一批再统一进 ascriptor 侧（§3：本仓不改那个仓，要改走那一侧的流程或建本仓派生单元）。当前队列 32 项，见下表。
+> **kernel 源码层面的问题统一修一轮，不零散改。** 这是 2026-09-11 定的：发现一条就去改一条，会在 ascriptor 侧留下一串互相干扰的小改动，而且每改一次都要重跑全部 case。做法：发现时把它记进本表并打 `requires_kernel_change`，本仓侧先按 AGENTS.md §7 **装闸报错或记为声明限制**，保证不静默出错；等攒够一批再统一进 ascriptor 侧（§3：本仓不改那个仓，要改走那一侧的流程或建本仓派生单元）。当前队列 33 项，见下表。
 
 | 缺口 | 级别 | 要在 kernel 侧改什么 |
 |---|---|---|
 | `a5-fp32-cube-matmul-inherits-hf32` | P0 | `kernels/projects/a5/kda_fwd_stable/kernels/intra.py`（L246/L247）已经补上 `set_hf32(False)`，PR #151（KDA-P1，2026-10-30），**代码已验证、合入被 harness 权限分类器拦住（等用户决定）**，不是待办。`pkda_chunk_fwd` 的 output 阶段同样已修、同样卡在合入（PK-07，PR #148）。`wy.py` 不需要——BF16 操作数（HF-01、KDA-P1 独立确认）。`kda_fwd_stable` 真正占主导的暴露点仍在上游只读 `kda_fwd/kernels/triangular_inverse.py`（11 处，HF-01 静态审计 + KDA-P1 用时序数据独立印证），不能靠补一行解决，需要派生单元或 ascriptor 侧流程——仍留给用户决定是否现在做。`kda_bwd_stable`、`kda_scan_diag` 不需要任何改动（HF-01 实测核实零 FP32 cube matmul）。  **2026-10-30 更正（GDN-P1 独立确认）**：此前这里写的『GDN/DeltaNet 侧的 38 处 FP32 cube 位点，GDN-P1 任务范围内可以参考这份静态清单』指向的是上游 ascriptor 的 `a5.gdn_fwd`/`a5.gdn_bwd` 单元——**本仓没有这两个目录，它们不是 GDN 的真实生产路径**。GDN-P1 核实本仓实际生产单元（`gdn_chunk_fwd`/`gdn_chunk_bwd`/`gdn_fused_recurrent`）全部是 `@vf()`/`mode='vec'`，九个设备 kernel 在每个 block_dim、两个真实形状下 `aic_mac_ratio` 全 0.000、`cube_utilization`≤0.004%——**没有可达的 cube matmul，GDN 这条线不需要任何 HF32 守卫**。`delta_rule_fwd/kernels/inverse.py` 的 10 处未受此更正影响（GDN-P1 没有检查这个单元），仍按原样待测。 |
 | `c1-multihead-o-corrupt` | P0 | **根因已定位**（A2-04 / PR #60，joshjms 诊断，PM 独立复算）：`kda_fwd/kernels/recurrent.py` 的 `Aqk` L1 交接是**两信用配固定槽** —— `aqk_l1_valid = DEvent(Pipe.MTE1, Pipe.MTE2, preset=True)`（:130）给两个信用，而槽是 `aqk_slot = Var(c_idx % 2)`（:243 写、:373 读），按 chunk 取。一个头最后一个 chunk 的槽是 `(C-1)%2`，下一个头第一个 chunk 的槽是 `0` —— **当且仅当 C 为奇数时两者相撞**，写方领先一周期踩进还没被读走的槽（:245 的 MTE2 写 与 :398 的 MTE1 读无序）。每核最后一个头后面没有写，所以恰好是对的。**不是漏了某次 DEvent/Mutex 调用**，是信用数与实际轮转的槽数不匹配 —— 与 ascriptor `library/docs/defects/M10-076-mutex-credits-and-handoff-slots.md` 同型（那一条在 autosync 里已修成『depth <= j 才算有序』，但本 kernel 是手写同步，不过 autosync）。**修法**：让槽按每核周期序号轮转 `((pair_idx - pair_begin) * C + c_idx) % 2`，两信用配两槽；或把两个 DEvent 降成 SEvent（少一周期 run-ahead）。 **补充（来自 A2-04 的 delta）**：`l1_Aqk` 是两槽 `DBuff`（:146）。备选修法是把 `aqk_l1_valid`/`aqk_l1_ready` 改 `SEvent`（去掉一拍 run-ahead，**性能未测**）。落地按 AGENTS.md §3 走本仓派生单元、进 kernel 批次。A5 上的硬判据：失效表 12 格全对、偶数 C 与未修版逐位相同、bd=1 与 bd=4 逐位相同。 **2026-09-19**：本仓派生单元已落地并接入公开调度（见 proposed_action）；上游 ascriptor 的 `kda_fwd/kernels/recurrent.py` 源码仍未改，`requires_kernel_change` 因此保持 true（指上游）。 |
+| `decode-call-overhead` | P0 | 若要消掉 host 侧 15.4µs 的布局转换：kda_fused_recurrent 改成直接吃 token-major [B,T,H/HV,128] 并在 kernel 内按 hv//groups 取 q/k 的头。桥侧那 25µs 不用改 kernel。 |
 | `a2-kda-bwd-gcumsum-bf16-precision` | P1 | 只改本仓 A2 派生单元（`kernels/projects/a2/kda_bwd_stable/**`），不碰 A5 源码、不碰上游 ascriptor：新建派生单元（不是原地改现有冻结单元），四个消费者 `unit.py:112/121/135/149/172` 的 `gc2` 输入类型从 BF16 改 FP32（GM/UB 声明 + 载入/转换），`scan_fused`/`inverse_epilogue`/`finalize_pre`/`finalize_post` 四个 kernel 跟着改，其余五个 kernel 与其余 8 项缓存不动。需要新 UB/ABI/同步 preflight、全部 vendor 预编译、完整真机验收。属 kernel 批次候选，要用户批准（同 `a2-splitk-fp32-cube`/`kda-bwd-scan-dh0-nondeterministic` 的先例）。 |
 | `a2-splitk-fp32-cube` | P1 | 只改 A2 派生单元（A2-03 前向 + decode 与 A2-09 反向的 `kernels/projects/a2/**`），A5 源码不动：`kda_fwd/kernels/triangular_inverse.py:273/279/284-285`、`gdn_fwd/kernels/inverse.py:306/312/317-318`、`gdn_bwd/kernels/finalize.py:205/217/226/235/244` 的 FP32 `is_init=False` matmul 之前补 `barrier(Pipe.M)`；`kda_fwd_stable/kernels/recurrent.py:401`、`gdn_bwd/kernels/wu.py:206` 的 BF16 累加链同样补（不分 dtype，A2-01 的 W4）。以 a2 lint 0 trap 作闸，验证按 `benchmarks/a2/README.md` §8 的 W2。属 kernel 批次 A2-K1，要用户批准。 |
 | `block-dim-ceiling` | P1 | kda_fwd/kda_bwd 的 contract domain.block_dim 上限由 4 抬高并补 case。物理 28 cube / 56 vec，实测到 4 仍是线性扩展，所以这是当前最大的单点性能头寸。 |
 | `d-initial-state-absent` | P1 | gdn / delta_rule 的 backward 产出 dh0。 |
-| `decode-call-overhead` | P1 | 若要消掉 host 侧 15.4µs 的布局转换：kda_fused_recurrent 改成直接吃 token-major [B,T,H/HV,128] 并在 kernel 内按 hv//groups 取 q/k 的头。桥侧那 25µs 不用改 kernel。 |
 | `fused-recurrent-missing` | P1 | KDA 的 decode kernel 已自写完（kernels/projects/a5/kda_fused_recurrent）。剩下的是 GDN / DeltaNet 的 decode kernel，照 KDA 这个的结构做。 |
 | `gdn-no-gqa` | P1 | gdn_fwd/bwd 加独立 value-head 维度。 |
 | `gdn2-abi-not-gdn` | P1 | recurrent 已由本仓 a5.gdn2_fused_recurrent 解决；队列中只剩独立 gdn2 chunk fwd/bwd，正式 ABI 需要 channel-wise g[B,T,H,K]、b[B,T,H,K]、w[B,T,H,V]。 |
@@ -277,6 +277,7 @@ P0 3 项 · P1 27 项 · P2 16 项 · 已解决 13 项 · 共 59 项
 | `fixed-kv-128` | P2 | 解除 K=V=128 定尺。 |
 | `fwd-caches-not-emitted` | P2 | kda_fwd 的 gate / wy / recurrent 各多写一个 GM 输出：g_cumsum（stable 已有）、v_new、h。搬进 kernel 后 _scan_states 与两处 CPU 绕行可以一起删掉。 |
 | `gate-span-still-bounded` | P2 | 若要继续抬门控跨度：把 64×64 tile 按行列分块、每对子块用各自的中点（等价分块 log-sum-exp），有限性上限随分块数线性增长。**但反向的约束是精度不是有限性，这一项可能帮不上忙** —— 先做 kda-fwd-bwd-dtype-mismatch。 |
+| `kda-decode-onchip-state-across-steps` | P2 | 需要改 ascend_fla/ops/kda/fused_recurrent.py 的公开调用约定（跨步状态生命周期），这是 A2-15 当时的活跃写集——KDA-P2 刻意没有碰，留给用户排期决定。 |
 | `kda-fwd-bwd-dtype-mismatch` | P2 | kda_bwd 九个 kernel 的 g_cumsum 入参由 bf16 改 fp32（前向入口的 g 本来就是 fp32）。这是降低反向精度曲线的主要候选 —— 但**是推测，要测**。 |
 | `kernel-nd2nz-suboptimal` | P2 | ascriptor lint 标出的访存低效点：nd2nz 展开、偶数 block stride 撞 UB bank。lint 信息里带了板上实测倍数与具体改法，照着做即可。 |
 | `modules-are-torch-not-kernels` | P2 | GDN-2 B1T1 BF16 output norm/gate、packed qkv short-conv/cache与RMSNorm2+W1/W2+SiLU×Mul三个模型专用CCE单元均已通过整网/profile；通用causal_conv1d、FusedRMSNormGated、其他shape与训练路径仍是torch算子。 |
@@ -330,6 +331,21 @@ PM 在权威 workspace 上独立跑了 `benchmarks/diag_c1_multihead.py`，**上
 **重要边界（未解决）**：修复只落在这个独立单元里，`ascend_fla/ops/kda/chunk.py` 的公开调度仍然选择原始（有缺陷的）recurrent——那个文件不在 A5K-01 的写集内，接线是一个需要仓库所有者另外决定的独立步骤。**在接线完成之前，公开 API 的用户仍然会撞上这个缺陷**，本条修复目前只是证明了可行，没有改变任何用户能感知到的行为。
 **2026-09-19 接线已落地（A5K-02，#83，合并提交 2589942；上面『重要边界（未解决）』那一条现已解决）**：`ops/kda/chunk.py` 的 stable 选修复后的 recurrent（含 cached-forward）；upstream 的闸收紧为奇数 C 且 B*HV>block_dim；`repair_runtime.py` 的 baseline 显式钉回原始 recurrent，A5K-01 的负对照保留；新增 `tests/test_kda_aqk_dispatch.py` 盯住『公开调度确实选中修复版』。**仍未解决**：(a) stable 路径没有奇数 C 闸——C=1..6 与 T4096（C=64）已原生验证，其余 C 只有『槽位按全局计数取模』的构造性论证，未原生测；(b) 上游 ascriptor 的 kernel 源码本身仍有缺陷（本仓不改，AGENTS.md §3），上游补 case（C=1 且 HV≥2、奇数 C≥3 且 B*HV>block_dim）仍未做；(c) 只覆盖 A5、block_dim 1..4，A2/A3 未建立；(d) A5K-02 新测的原始输出失败计数是 36/30/30/12（bd1..4），与 A5K-01 记录的 bd3=26 不同，口径未统一，两者不要互相替代；(e) 13 个 backward 回归里 dq 的最坏值 .04782 离预算 .05 只有约 4.4% 余量（预算未改，非本次引入）。
 
+#### `decode-call-overhead` — decode 的瓶颈是每次调用约 48µs 的固定成本，不是 kernel 也不是带宽
+
+- **类别** performance · **适用于** KDA · **阻塞** `phase 3`
+- **依据** kimi decode 形状 B1/HV32/T1（warmup 5 / iters 50 / 同步）：整次 **53~67 µs**，其中 host 布局转换 15.4~15.7 µs（26~29%）；T=1→16 的**设备侧边际 2.7~4.8 µs/token**（两次运行 T=16 整次分别 101.0 与 125.4 µs —— 报区间而不是单点），于是**每次调用的固定成本约 48~58 µs**。边际与按「4 头/核 × 2 趟 × 128 行」估的设备时间同量级。block_dim 1/2/4/8/16/28 的总时长 54~67 µs **没有趋势** —— 固定成本主导的征兆。
+**我原本预测 decode 是带宽瓶颈（按 state 64KB×2/头估下限约 2.5µs），那个预测错了。**而且如果不拆开量，bd 无效会被误判成「扩展性不行」—— AGENTS.md §6 铁律一说的就是这个。
+复现：`benchmarks/verify_decode.py --check split`。
+
+**2026-11-02 更新（KDA-P2，真机实测，severity 上调 P1→P0）**：真实公开路径 `kda_fused_recurrent_bf16` 的 decode T=1 设备侧时间被 KDA-P2 的 state 双缓冲进一步压到最快配置（bd16）**4.86~4.98µs**（原来的估计是 2.7~4.8µs/token 边际，现在是整段设备时间）。host 固定成本没有变（三明治测的墙钟下限 43.0~47.4µs）。**host 现在占 decode 总延迟约 91%**，设备侧已经不是主要成分——这条 gap 原来排 P1 是因为设备与 host 还是同量级，现在设备侧被压得更小，host 这一项的相对权重涨到了压倒性比例，应该优先处理。
+- **影响** 48 层模型按 55µs/层算是 **2.6ms/token**，不可接受（decode 一步的预算是几十 µs 量级）。所以 decode 算子虽然正确，但还不能用；这是 fused-recurrent-missing 接层之前必须先解的。
+- **建议** 按占比从大到小：
+① **桥侧（约 25µs）**：decode 期间形状固定，`aclCreateTensor` 的描述符与 workspace 查询可以按 (算子, 形状签名) 缓存复用，每步只换 data_ptr。要先 profile 确认 25µs 花在哪一段 —— **别再先推断后看数据**。
+② **host 布局（15.4µs）**：让 kernel 直接吃 token-major 并在 kernel 内做 GQA 取头，就不用 permute/repeat_interleave/contiguous。这会改 ABI，归入 kernel 修复队列。
+③ **输出（约 7µs）**：同理，让 kernel 直接写 token-major。
+④ 设备侧 4.8µs/token 先不动 —— 它已经是最小的一项。
+
 #### `ascriptor-gm-transfer-two-slice-row-gap` — 【P0·静默错误·ascriptor 库缺陷】gm_transfer 的双切片分支漏算夹在中间的标量索引维，行间距算成 0
 
 - **类别** correctness · **适用于** 全部 · **阻塞** —
@@ -372,19 +388,6 @@ PM 在权威 workspace 上独立跑了 `benchmarks/diag_c1_multihead.py`，**上
 ④ **留给用户决定（HF-01 已把诊断做完，结论见上）**：是否现在就给 `intra.py` 补`set_hf32(False)`、要不要为 `triangular_inverse.py` 的暴露建派生单元、`kda_fwd_stable` 未重测的形状（C=8/C=16/GQA/长上下文/layer 级）要不要补测——这些都会扩大写集（`kernels/projects/a5/kda_fwd_stable/**`），按 D-PM-33 先问用户。
 
 ### P1
-
-#### `decode-call-overhead` — decode 的瓶颈是每次调用约 48µs 的固定成本，不是 kernel 也不是带宽
-
-- **类别** performance · **适用于** KDA · **阻塞** `phase 3`
-- **依据** kimi decode 形状 B1/HV32/T1（warmup 5 / iters 50 / 同步）：整次 **53~67 µs**，其中 host 布局转换 15.4~15.7 µs（26~29%）；T=1→16 的**设备侧边际 2.7~4.8 µs/token**（两次运行 T=16 整次分别 101.0 与 125.4 µs —— 报区间而不是单点），于是**每次调用的固定成本约 48~58 µs**。边际与按「4 头/核 × 2 趟 × 128 行」估的设备时间同量级。block_dim 1/2/4/8/16/28 的总时长 54~67 µs **没有趋势** —— 固定成本主导的征兆。
-**我原本预测 decode 是带宽瓶颈（按 state 64KB×2/头估下限约 2.5µs），那个预测错了。**而且如果不拆开量，bd 无效会被误判成「扩展性不行」—— AGENTS.md §6 铁律一说的就是这个。
-复现：`benchmarks/verify_decode.py --check split`。
-- **影响** 48 层模型按 55µs/层算是 **2.6ms/token**，不可接受（decode 一步的预算是几十 µs 量级）。所以 decode 算子虽然正确，但还不能用；这是 fused-recurrent-missing 接层之前必须先解的。
-- **建议** 按占比从大到小：
-① **桥侧（约 25µs）**：decode 期间形状固定，`aclCreateTensor` 的描述符与 workspace 查询可以按 (算子, 形状签名) 缓存复用，每步只换 data_ptr。要先 profile 确认 25µs 花在哪一段 —— **别再先推断后看数据**。
-② **host 布局（15.4µs）**：让 kernel 直接吃 token-major 并在 kernel 内做 GQA 取头，就不用 permute/repeat_interleave/contiguous。这会改 ABI，归入 kernel 修复队列。
-③ **输出（约 7µs）**：同理，让 kernel 直接写 token-major。
-④ 设备侧 4.8µs/token 先不动 —— 它已经是最小的一项。
 
 #### `decode-layer-overhead` — 整层 decode 一步 458µs，其中 KDA 算子只占 18%，层里那十几个小算子占 67%
 
@@ -828,3 +831,10 @@ PM 在权威 workspace 上独立跑了 `benchmarks/diag_c1_multihead.py`，**上
 - **依据** **来源：A2-02（#31，PR #126，squash 33259af；PM 在合入后的 main 上 grep 与读源码，没有在 A2 机器上试过这些入口）。** A2-02 在 `ascend_fla/platform.py` 建了 SoC 解析（显式实参 → ASCEND_FLA_SOC → 设备名探测）与能力表，并把 `runtime/compile.py`、`ops/kda/**` 的 `device` 默认改成 None、对外入口在编译前按 SoC 验收。范围只到 `ops/kda/**` + `runtime/` + `layers/kda.py`（其余不在 A2-02 写集，`ops/gdn2/**` 在 reserved_paths）。剩下的：`ascend_fla/ops/gdn_chunk_{fwd,bwd}.py`、`pgdn_chunk_fwd.py`、`pkda_chunk_fwd.py`、`gdn2_chunk_fwd.py`、`ops/gdn2/*.py` 里仍有 `device='a5'` 默认与 `if device != 'a5'` 检查；各族与 KDA 的 `kernels/projects/a5/<unit>` 路径都是字面量（KDA 侧的路径路由按 PM 裁定延后到第一个 a2 单元出现时），`CAPABILITIES[soc]['unit_root']` 目前只被测试读。
 - **影响** 不构成已知的静默错误：这些入口要么对非 a5 的 device 显式报错，要么按 a5 profile 编译，都没有像 KDA 那样在编译前按 SoC 报「未验收」；在 A2 机器上直接调用它们的后果没有实测（PM 只读了源码）。等对应的 A2 任务接 a2 时才会变成真问题。
 - **建议** P2：各族在接 a2 时用 A2-02 的同一个模式——`device` 默认 None → `resolve_soc`、对外入口先 `require_qualified`；单元路径接 `platform.unit_root(soc)`（第一个 a2 单元出现时一并做 KDA 侧的路径路由）。落点：GDN 的 A2 任务（A2-20 / kernel 批次 A2-K1）、PGDN / PKDA 的 a2 派生；`gdn2` 在 reserved_paths 内由仓主轨道自行处理。
+
+#### `kda-decode-onchip-state-across-steps` — KDA decode T=1 的 85% 线差额是结构性的（每步 state 搬进搬出 GM），不是调度能解的
+
+- **类别** performance · **适用于** KDA · **阻塞** —
+- **依据** KDA-P2（2026-11-02，真机实测）给 decode 的 state 加了双缓冲，decode_t1 的真机耗时在全部声明 block_dim 上都变快（1.22x~1.70x），但最快配置（bd16，4.86~4.98us）仍然是aiv_mte2 0.461（差 85% 线 38.9 点，搬运 bound）；decode_t1_b8（服务侧外推，不是models.json 真实形状）最快配置（bd28）差 13.9 点。KDA-P2 定位到：单头/participant 时，T=1 一步要搬固定 64KiB 进 + 64KiB 出，这个比例由 T 决定，不是调度能改的（decode_t16在同样分析下 aiv_vec 0.953，因为 T=16 分摊了这笔固定成本，没有这个问题）。
+- **影响** decode_t1（真实 serving 形状，B1/HV32/T1）无法单靠调度/双缓冲打到 85% 线——这不是没调好，是结构性的。唯一能动的两条路都要碰 A2-15 当时活跃的写集：① 让 state 在decode 步之间常驻 on-chip，不每步搬进搬出 GM（需要改 ops/kda/fused_recurrent.py 的调用约定——跨步状态管理是 ABI 级改动）；② 把一个头拆给多个 participant 分担（需要跨核归约，这个单元目前明确不允许）。
+- **建议** 等 A2-15 完成后，由用户决定是否排期①（on-chip 跨步 state）——这是一个新的、独立的 ABI 决定，不是本条目能自己定的事。②（跨核归约）按当前单元设计不建议做。在那之前，decode_t1 的性能记录应如实写「已到结构上限，差距 38.9 点」，不要求继续调度层面的优化。

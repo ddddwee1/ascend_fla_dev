@@ -11,6 +11,21 @@ DMA gaps address token-major rows across the physical head dimension; beta
 uses a padded 32-byte UB row. There is no cross-core communication. BF16
 widening and final ties-to-even conversion happen inside the kernel.
 
+The FP32 state tile is a two-slot `DBuff` (KDA-P2), so a participant holding
+several heads overlaps head `i+1`'s 64 KiB state load and head `i-1`'s 64 KiB
+writeback with head `i`'s recurrence. Slot selection is the monotone per-core
+work counter, which cannot collide. The arithmetic is unchanged and the outputs
+are bitwise identical to the single-slot version; only the schedule differs.
+UB occupancy read from the emitted CCE is 168.5 KiB (FP32 entry) and 184.5 KiB
+(BF16 entry) of the 256 KiB the 950 profile declares. Most of the gain scales
+with heads per participant (`B*HV / GetVecNum()`) -- 1.60x to 1.75x once there
+are several -- but one head per participant still measured 1.23x to 1.30x,
+which head-to-head rotation cannot explain and which a same-UB-layout control
+build attributes to the credit count rather than the address shift. No
+configuration measured slower. Numbers, the full block-dim curve and the reason
+the fastest configuration is bounded by fixed 64 KiB-in / 64 KiB-out movement
+are in `docs/research/kda_decode_perf.md`.
+
 The public API is `ascend_fla.ops.kda.fused_recurrent_kda`. A process combining
 prefill and decode must call `ascend_fla.ops.kda.prepare(decode=True)` before
 its first custom kernel. This registers both new dtype vendors and, by default,

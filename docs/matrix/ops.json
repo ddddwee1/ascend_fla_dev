@@ -2039,6 +2039,77 @@
       "block_dim_ceiling_root_cause": "kda_prep 自己的 block_dim 上限不是实现限制，是声明耦合：kernels/projects/a5/kda_prep/runtime.py 维护一份 _BLOCK_DIMS，照抄 platform.py 给 kda_fwd/kda_bwd（不同 kernel）用的那个元组。真机验证 bd1→4→28 线性扩展（反向 7.047x、前向 5.986x，逐位相同、双 oracle 不变），没有饱和迹象。单独抬高需要改 ascend_fla/ops/kda/autograd.py（A2-15 写集）与 platform.py，是 ABI/架构决定，BF-09-P1 没有自己动手，留给用户决定（见 gaps.json 的 block-dim-ceiling）。",
       "environment_note": "本任务在 host 238 上以 host-native（非 Docker）方式运行，与 machine_specs.md 记录的 Docker 边界要求不一致——子 session 主动披露、称三个同日姊妹任务（HF-01/KDA-P1/GDN-P1）在这台机器上也是这样做的。按 D-PM-28（机器与卡归 assignee 自己管理，PM 不仲裁），PM 不对此做裁决，只如实记录；共享机器礼仪（健康/占用检查、锁、不碰他人进程）本身遵守良好，有真机记录。"
     },
+    "kda_p2_pipe_utilization": {
+      "recorded_at": "2026-11-02",
+      "task": "KDA-P2",
+      "note": "落地 KDA-P1 设计但未提交的 decode state 双缓冲（Tensor→DBuff，两槽，按单核内单调 work 计数选槽，不是按头计数——刻意避开 AGENTS.md §6 记录的 c1-multihead-o-corrupt 两信用配固定槽那类坑）。没有碰 A2-15 的任何文件——改动完全在 kernel 内部，公开 ABI/scalar 列表/block_dim 域/契约承诺都没变。完整表格见 docs/research/kda_decode_perf.md。",
+      "environment": "A5 / Ascend950PR，CANN 9.1.0，library pin 90cfcdc，host 238 物理卡4（卡5中途出现外来 context，按健康/占用切卡，记录在研究文档）。",
+      "real_hardware_sweep": {
+        "note": "扫了声明域内全部 block_dim（不是只测 KDA-P1 假设的 bd4），三个形状，9 组 base/cand 配对全部变快、没有一组变慢（AGENTS.md §6 新配套约束满足）。decode_t1 最快的格是 bd16，不是 bd4 或 bd28——只报 bd4 会把结论定在比最快配置慢 2.3 倍的点上。",
+        "decode_t1_device_us": {
+          "bd1": {
+            "base": 59.541,
+            "cand": 35.684,
+            "ratio": 1.67
+          },
+          "bd4": {
+            "base": 19.023,
+            "cand": 11.173,
+            "ratio": 1.7
+          },
+          "bd8": {
+            "base": 10.899,
+            "cand": 6.923,
+            "ratio": 1.57
+          },
+          "bd16_fastest": {
+            "base": "6.138-6.354",
+            "cand": "4.862-4.983",
+            "ratio": "1.23-1.30"
+          },
+          "bd28": {
+            "base": "6.138-6.553",
+            "cand": "4.845-5.016",
+            "ratio": "1.22-1.35"
+          }
+        },
+        "decode_t16_bd4": {
+          "base": 130.512,
+          "cand": 120.45,
+          "ratio": 1.08
+        },
+        "decode_t1_b8_serving_extrapolation_not_models_json": {
+          "note": "B*HV=8 不是 models.json 里的真实形状，是服务侧外推，单独列一栏；验收结论不依赖这个。",
+          "bd4": {
+            "base": 126.521,
+            "cand": 72.205,
+            "ratio": 1.75
+          },
+          "bd16": {
+            "base": 35.294,
+            "cand": 20.667,
+            "ratio": 1.71
+          },
+          "bd28_fastest": {
+            "base": 23.48,
+            "cand": 14.673,
+            "ratio": 1.6
+          }
+        }
+      },
+      "85_percent_line": {
+        "verdict": "不是处处达标，如实记录。最快的格不是过线的格——这是配套约束的第三类独立反例（与 DR-P1/BF-09-P1 都不同）：同一处改动同时产生一个过线配置和一个最快配置，而且是两个不同的配置。",
+        "decode_t1": "最快格（bd16）aiv_mte2 0.461，差 38.9 点（搬运 bound）；过线的是 bd1（aiv_vec 0.861），但 bd1 比 bd16 慢 7.3 倍。",
+        "decode_t16": "bd4 aiv_vec 0.953，达标（原记录 0.889）。",
+        "decode_t1_b8": "最快格（bd28）aiv_vec 0.711，差 13.9 点；过线的是 bd4（aiv_vec 0.855），但比 bd28 慢 4.9 倍。",
+        "methodology_note": "占用率随 block_dim 变小而升高的 kernel 不能只看这一条线判断——把工作堆到更少的核上总会看起来更忙。T=1 的最快格已经到物理上限（固定 64KiB 进 + 64KiB 出，不是调度能改的），不是没调好。"
+      },
+      "kda_p1_estimate_vs_measured": "KDA-P1 预测 ~2.4x / aiv_vec~0.95（bd4），实测 1.70x / 0.711（bd4）——预测偏乐观。原因：MTE2/MTE3 忙时在重叠后反而增长（bd1 MTE2 15.84→22.80us），窗口被拉长的搬运段卡住，不是 max(V,MTE2,MTE3)。UB 占用估计（168.5 KiB）完全准确。",
+      "bitwise_verification": "o/final_state SHA-256 跨两份 build、全部 block_dim、三个形状逐位相同；decode_t1 复现 KDA-P1 的哈希（0669f418…/284bd4fa…，不同卡）。48 case 网格在 bd1/bd4 各跑两次（base/cand），四次运行的全输出聚合摘要相同——PM 已在 host 238 原始 verify-{base,cand}-bd{1,4}.log 独立核实该摘要（2d808ddc2dd09f14…）在全部四个文件中一致。",
+      "attribution_control": "单头/participant 时测到一个未预测的 1.23-1.30x 提速——这个场景没有调度可重叠。用一个保持相同 UB 偏移但单槽 state 的 pad 对照组排除了“UB 布局改变导致”这个假设，确认提速来自 state 资源的信用数，不是地址偏移；但没有继续断言 CANN get_buf 的具体阻塞语义（没验证过，如实记为归因不是机制，§6.5）。",
+      "hf32": "cube_utilization 0.000（18 次采集），emission 里 0 次 matmul/mmad/l1_to_l0/Position::L0*——HF32 零暴露保持不变。",
+      "pre_existing_unrelated_failure": "tests/test_pgdn_chunk_bwd.py::test_dense_clamp_still_has_ordinary_gradients_with_agreeing_references 在未改动的 main 上同样失败（三个参数化全部），已核实与本任务无关，未修（不在写集内）。PM 本地复核确认同样失败。"
+    },
     "gdn_p2_pipe_utilization": {
       "recorded_at": "2026-11-02",
       "task": "GDN-P2",
