@@ -37,7 +37,10 @@ card 1 was healthy with **no listed process** and 0 % AICore / 0 % AIVector
 sampled five times. Card 1 was therefore used for every row: a co-tenant waking
 up mid-capture would corrupt exactly the quantity this task has to defend. No
 foreign process was stopped, no card was reset, and post-run `npu-smi` on card 1
-reports `Health = OK` / `No process in device`.
+reports `Health = OK`. Co-tenants did still come and go on card 1 during the
+session; every row records its own pre/post occupancy, and §5 accounts for where
+they overlapped which rows and bounds the effect at under 1 %. All 30 rows
+exited 0.
 
 **Iron rules (AGENTS.md §6).** One build per process: every row is its own
 process with its own `ASCEND_CUSTOM_OPP_PATH`, and the on-disk compile cache is
@@ -381,6 +384,29 @@ All eight rows produce the same public `o` SHA-256 as the bd1 captures
 so this is the same arithmetic being timed. Baseline drift between A and C is
 under 0.6 % in both dtypes, against a 24.3 % (FP32) and 29.0 % (BF16) reduction
 in call time — a factor of ~50 between the effect and its error bar.
+
+### Co-tenancy during the measurement, and why it does not change the verdict
+
+The card is shared by user authorisation, so this is recorded rather than
+claimed away. Every row logs `npu-smi` occupancy before and after itself;
+`AICore`/`AIVector` usage read 0 % at every pre-check. Across the session a
+foreign `python3` process came and went on card 1. Where it was present:
+
+- **All four bd28 profile rows — the ones that set the acceptance bar — saw no
+  foreign process at either check**, in both builds and both dtypes.
+- The bd1 profile rows were **symmetric**: base and candidate each observed a
+  foreign process at both of their checks, so those ratios are matched.
+- The **FP32 sandwich saw no foreign process at any of its six checks.**
+- The **BF16 sandwich did**: A clean, B clean at launch with one present by its
+  post-check, and C with one present at both checks (310 → 870 MB resident).
+
+The contaminated row there is **C, the baseline repeat**, and it came out only
+0.51 % slower than the clean baseline A — so a co-tenant of this size perturbs
+this workload by well under 1 %, two orders of magnitude below the 1.4085x
+result. Contamination can only make a row *slower*, so if B was partly affected
+its 1.3406 ms is pessimistic, which moves the verdict the safe way. No foreign
+process was stopped, throttled or inspected beyond `npu-smi`, and no card was
+reset.
 
 **Verdict: the companion constraint is met on both dtype paths.** The post-change
 configuration is faster than the best pre-change configuration by 1.3205x (FP32)
