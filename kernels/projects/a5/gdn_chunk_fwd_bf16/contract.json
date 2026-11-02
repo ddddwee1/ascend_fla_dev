@@ -1280,6 +1280,41 @@
       ],
       "speed_gate": "none"
     },
+    "pipe_utilization": {
+      "status": "passed",
+      "task": "GDN-P2",
+      "recorded_at": "2026-11-02",
+      "scope": "Real-hardware AI Core PipeUtilization counters (not simulator model_cycles) on Ascend950PR V100 / CANN 9.1.0, models.json shapes B1/T1024/H16/HV32 and B1/T4096/H16/HV32, block_dim 1/16/28, FP32 and BF16, median of three captures per process, allow_hf32 pinned False.",
+      "configuration": "T1024, block_dim 28, after the GDN-P2 blocked scores/wy triangles",
+      "aiv_vec_ratio": {
+        "gdn_bf01_scan": 0.938,
+        "gdn_bf01_scores": 0.939,
+        "gdn_bf01_output_f32": 0.853,
+        "gdn_bf01_wy": 0.871,
+        "gdn_bf01_prepare_f32": 0.117
+      },
+      "share_of_device_time_at_or_above_85pct": 0.9612,
+      "below_the_line": "gdn_bf01_prepare_f32, 3.88 % of device kernel time (47.959 us), data-movement bound at aiv_mte2_ratio 0.656 / aiv_mte3_ratio 0.349 - 19.4 points short of 85 % on its binding pipe. Untouched by GDN-P2.",
+      "bf16_equivalent": "scan 0.939, scores 0.945, output_bf16 0.854, wy 0.873, prepare_bf16 0.283 vec / 0.478 mte2; 97.26 % of device time at or above 0.85.",
+      "device_kernel_total_us": {
+        "t1024_bd28_fp32": 1235.267,
+        "t1024_bd28_bf16": 1219.032,
+        "t1024_bd16_fp32": 1623.226,
+        "t1024_bd16_bf16": 1607.911
+      },
+      "best_prior_configuration_us": {
+        "t1024_bd28_fp32": 1799.13,
+        "t1024_bd28_bf16": 1778.698
+      },
+      "companion_constraint": "AGENTS.md §6: occupancy at the line is necessary but not sufficient. Uninstrumented same-card sandwich base@bd28 / candidate@bd28 / base@bd28, 3 rounds x (10 warmup + 50 samples): FP32 1.9054 -> 1.4430 -> 1.8970 ms (1.3205x, drift -0.44 %), BF16 1.8883 -> 1.3406 -> 1.8980 ms (1.4085x, drift +0.51 %). The post-change configuration is not slower than the best pre-change one on either dtype path.",
+      "occupancy_counter_example": "aiv_vec_ratio FELL on both changed stages while they got faster: scores 0.977 -> 0.957 at 1.8426x, wy 0.973 -> 0.907 at 3.4456x (FP32, T1024 bd1); BF16 0.976 -> 0.957 and 0.972 -> 0.905. Reading the 85 % line alone would have rejected the faster code.",
+      "cube_and_hf32": "aic_mac_ratio exactly 0.0000 and HF32 Eligible = NO on all five stages, both builds, both dtypes, block_dim 1/16/28; cube_utilization at most 2.45 % (prepare at bd28, mac_ratio still 0). The repository P0 a5-fp32-cube-matmul-inherits-hf32 has no reachable site on this path, before or after the change.",
+      "next_bottleneck": "gdn_bf01_scan, now the largest stage at 41.70 % (T1024 bd28). It partitions B*HV = 32 and GetVecNum() == 2*block_dim is already 32 at bd16, so 510.809 us (bd16) -> 515.110 us (bd28) is a structural parallelism ceiling, not noise. A sequential recurrence over chunks, not a triangle with a removable guard.",
+      "evidence": [
+        "evidence/gdnp2-blocked-triangle.json",
+        "../../../../docs/research/gdn_perf_fwd_p2.md"
+      ]
+    },
     "runtime_startup_control": {
       "status": "passed",
       "scope": "Fresh task-free Torch NPU transfer/multiply/add/control; exact result. Both startup notice classes reproduced;20fullruntime logs1200lines10knownwarnings and0error/fatal/critical. No TensorFlow backend claim.",
