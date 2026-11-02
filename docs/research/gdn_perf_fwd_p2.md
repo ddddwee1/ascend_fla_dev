@@ -441,8 +441,8 @@ previously measured configuration.
 before this change existed (it predicted 32.4 % at bd16; measured 31.65 % at
 bd16 and 41.70 % at bd28). It is also the one launch that cannot use bd28:
 it partitions `B*HV = 32` items and `GetVecNum() == 2*block_dim` is already 32
-at bd16, so 510.809 → 515.110 us across bd16/bd28 is the structural ceiling, not
-noise. The next forward round belongs there, and it is a different kind of
+at bd16, so this build's 513.725 → 515.110 us across bd16/bd28 (base build:
+511.145 → 510.809) is the structural ceiling, not noise. The next forward round belongs there, and it is a different kind of
 problem — a genuine sequential recurrence over chunks with a `B*HV` parallelism
 ceiling, not a triangle with a removable guard.
 
