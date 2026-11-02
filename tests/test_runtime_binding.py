@@ -366,6 +366,76 @@ def test_reuse_switch(monkeypatch, env, libs_reuse, expected):
     assert B.reuse_enabled() is expected
 
 
+# ----------------------------------------------------------- stream 指针的快路径
+class _FakeNpu:
+    """``torch.npu`` 的最小替身：current_stream / current_device。"""
+
+    def __init__(self, public_ptr, device=0):
+        self._public = public_ptr
+        self._device = device
+        self.current_stream_calls = 0
+
+    def current_stream(self):
+        self.current_stream_calls += 1
+        return type("S", (), {"npu_stream": self._public})()
+
+    def current_device(self):
+        return self._device
+
+
+def _patch_stream(monkeypatch, public_ptr, raw_ptr, missing=False):
+    """装好 torch.npu 替身与 torch_npu 私有符号替身，并清掉解析状态。"""
+    import types
+
+    npu = _FakeNpu(public_ptr)
+    monkeypatch.setattr(B.torch, "npu", npu, raising=False)
+    module = types.ModuleType("torch_npu")
+    module._C = types.SimpleNamespace()
+    if not missing:
+        module._C._npu_getCurrentRawStream = lambda index: raw_ptr
+    monkeypatch.setitem(sys.modules, "torch_npu", module)
+    monkeypatch.setattr(B, "_raw_stream", None)
+    return npu
+
+
+def test_stream_fast_path_used_when_it_agrees(monkeypatch):
+    """私有裸指针与公开路径一致 → 启用，并且不再构造 Stream 对象。"""
+    npu = _patch_stream(monkeypatch, public_ptr=0xABCD, raw_ptr=0xABCD)
+    assert B.current_stream_ptr() == 0xABCD
+    assert B.stream_fast_path() is True
+    calls = npu.current_stream_calls          # 解析时核对过一次，之后不该再涨
+    for _ in range(5):
+        assert B.current_stream_ptr() == 0xABCD
+    assert npu.current_stream_calls == calls
+
+
+def test_stream_falls_back_when_values_disagree(monkeypatch):
+    """不一致就退回公开路径 —— 私有符号不凭名字相信（而且要 warn，不能悄悄变慢）。"""
+    _patch_stream(monkeypatch, public_ptr=0xABCD, raw_ptr=0x1234)
+    with pytest.warns(RuntimeWarning, match="current_stream"):
+        assert B.current_stream_ptr() == 0xABCD
+    assert B.stream_fast_path() is False
+    assert B.current_stream_ptr() == 0xABCD   # 后续调用不再重复 warn / 重复解析
+
+
+def test_stream_falls_back_when_symbol_missing(monkeypatch):
+    _patch_stream(monkeypatch, public_ptr=0x55, raw_ptr=None, missing=True)
+    with pytest.warns(RuntimeWarning):
+        assert B.current_stream_ptr() == 0x55
+    assert B.stream_fast_path() is False
+
+
+def test_stream_public_path_error_names_the_attribute(monkeypatch):
+    class _NoPtr(_FakeNpu):
+        def current_stream(self):
+            return type("S", (), {"other": 1})()
+
+    monkeypatch.setattr(B.torch, "npu", _NoPtr(0), raising=False)
+    monkeypatch.setattr(B, "_raw_stream", False)
+    with pytest.raises(B.AclError, match="npu_stream"):
+        B.current_stream_ptr()
+
+
 def test_missing_parameters_are_still_reported_first(monkeypatch):
     libs = _FakeLibs()
     op = _make_op(monkeypatch, libs)

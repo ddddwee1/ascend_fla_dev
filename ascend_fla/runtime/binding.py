@@ -29,12 +29,14 @@ from __future__ import annotations
 import ctypes
 import os
 import threading
+import warnings
 from typing import Any
 
 import torch
 
 __all__ = ["ACL_DTYPE", "MAX_LAUNCH_PLANS", "REUSE_ENV", "SCALAR_CTYPE", "AclnnOp",
-           "acl_libs", "current_stream_ptr", "register_custom_opp_path", "reuse_enabled"]
+           "acl_libs", "current_stream_ptr", "register_custom_opp_path", "reuse_enabled",
+           "stream_fast_path"]
 
 # 取自 CANN 9.1.0 的 acl/acl_base_rt.h（实测核对，不要凭记忆填）
 ACL_DTYPE: dict[torch.dtype, int] = {
@@ -199,8 +201,8 @@ def _claim_op_name(op_name: str, vendor_dir: str) -> None:
         )
 
 
-def current_stream_ptr() -> int:
-    """当前 NPU stream 的 aclrtStream 指针。"""
+def _public_stream_ptr() -> int:
+    """公开路径：``torch.npu.current_stream().npu_stream``。语义权威，但每次构造对象。"""
     stream = torch.npu.current_stream()
     ptr = getattr(stream, "npu_stream", None)
     if ptr is None:
@@ -209,6 +211,62 @@ def current_stream_ptr() -> int:
             f"可用属性 {[a for a in dir(stream) if not a.startswith('_')]}"
         )
     return int(ptr)
+
+
+#: 裸 stream 取法的解析状态：``None`` 还没解析、``False`` 不可用（走公开路径）、
+#: 否则是那个可调用对象。见 :func:`current_stream_ptr`。
+_raw_stream: Any = None
+
+
+def _resolve_raw_stream() -> Any:
+    """找 torch_npu 的裸 stream 取法，**并与公开路径核对过值才启用**。
+
+    ``torch.npu.current_stream()`` 每次都要构造一个 Python ``Stream`` 对象 —— 真机实测
+    7.65µs/次，在 decode 整次 47µs 里占 16.5%（见
+    ``docs/research/runtime_bridge_overhead.md`` 的阶段表）。而桥每次调用只需要那个
+    ``aclrtStream`` 裸指针。
+
+    ``torch_npu._C._npu_getCurrentRawStream(device)`` 直接返回它，不构造对象。这是**私有
+    符号**，所以这里不凭名字相信它：解析时用公开路径取一次、两个值相等才启用，不等就
+    永久退回公开路径并 warn 一次（语义完全一致，只是慢 —— 不是能力降级）。
+    """
+    global _raw_stream
+    try:
+        import torch_npu
+
+        getter = torch_npu._C._npu_getCurrentRawStream
+        index = torch.npu.current_device()
+        if int(getter(index)) == _public_stream_ptr():
+            _raw_stream = getter
+        else:
+            _raw_stream = False
+    except Exception:  # noqa: BLE001  任何原因拿不到就走公开路径，这里不该抛
+        _raw_stream = False
+    if _raw_stream is False:
+        warnings.warn(
+            "torch_npu 的裸 stream 取法不可用或与公开路径不一致，桥退回 "
+            "torch.npu.current_stream()（语义相同，每次调用多约 7µs host 开销）。",
+            RuntimeWarning, stacklevel=3,
+        )
+    return _raw_stream
+
+
+def stream_fast_path() -> bool | None:
+    """桥当前用的是哪条 stream 取法：``True`` 裸指针、``False`` 公开 API、``None`` 还没解析。
+
+    给验收脚本读的 —— 退回公开路径虽然不影响结果，但会让耗时数字对不上，要看得见。
+    """
+    return None if _raw_stream is None else _raw_stream is not False
+
+
+def current_stream_ptr() -> int:
+    """当前 NPU stream 的 aclrtStream 指针。见 :func:`_resolve_raw_stream`。"""
+    getter = _raw_stream
+    if getter is None:
+        getter = _resolve_raw_stream()
+    if getter is not False:
+        return getter(torch.npu.current_device())
+    return _public_stream_ptr()
 
 
 def _make_acl_tensor(libs: _AclLibs, t: torch.Tensor) -> int:

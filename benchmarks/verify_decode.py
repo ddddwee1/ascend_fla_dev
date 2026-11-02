@@ -328,17 +328,19 @@ def _create_destroy_split(tensors) -> dict:
                 create_destroy_us=_micro(create_then_destroy))
 
 
-def _plan_key_cost(ordered, scalars, scalar_names) -> float:
+def _plan_key_cost(ordered, scalars, op) -> float:
     """复用计划的缓存键要多少钱 —— 铁律三要求这个数是测的，不是想的。
 
-    键的表达式与 ``binding.AclnnOp.__call__`` 里那一行**逐字相同**；改那边要改这里。
+    键的表达式与 ``binding.AclnnOp.__call__`` 里那一行**逐字相同**（标量那半直接调
+    算子自己的 ``_scalar_values``，免得两边各写一份、改一边忘另一边）。
     """
-    def key():
-        return (tuple((t.shape, t.stride(), t.dtype, t.device) for t in ordered),
-                tuple(scalars[n] for n in scalar_names))
+    values = getattr(op, "_scalar_values", None)
+    if values is None:   # 改动前的 build 没有这个方法，键也还不存在
+        return float("nan")
 
     def key_and_lookup(_d={}):  # noqa: B006  故意共享，模拟命中
-        k = key()
+        k = (tuple((t.shape, t.stride(), t.dtype, t.device) for t in ordered),
+             values(scalars))
         _d.setdefault(k, 0)
         return _d[k]
 
@@ -359,6 +361,34 @@ def _probe_reuse_symbols() -> dict:
     return {s: hasattr(libs.nnop, s) for s in wanted}
 
 
+def _probe_stream_getters() -> list[tuple[str, int, int, bool]]:
+    """公开 stream 取法与 torch_npu 私有裸指针在**默认与非默认 stream 上都**一致吗。
+
+    桥里 :func:`~ascend_fla.runtime.binding._resolve_raw_stream` 只能在解析那一刻核对
+    默认 stream（它跑在算子第一次调用时，没法自己造一个 stream context）。
+    非默认 stream 那一格必须在这里真机核一遍 —— 不核就等于假设私有符号跟着
+    ``torch.npu.stream()`` 的上下文走，而那正是"按名字相信私有 API"。
+    """
+    import torch_npu  # noqa: F401
+
+    from ascend_fla.runtime.binding import _public_stream_ptr
+
+    raw = torch_npu._C._npu_getCurrentRawStream
+    rows = []
+    public = _public_stream_ptr()
+    fast = int(raw(torch.npu.current_device()))
+    rows.append(("default", public, fast, public == fast))
+    side = torch.npu.Stream()
+    with torch.npu.stream(side):
+        public = _public_stream_ptr()
+        fast = int(raw(torch.npu.current_device()))
+        rows.append(("non-default (torch.npu.stream)", public, fast, public == fast))
+    public = _public_stream_ptr()
+    fast = int(raw(torch.npu.current_device()))
+    rows.append(("back to default", public, fast, public == fast))
+    return rows
+
+
 def check_bridge(bd: int, iters: int = 400) -> int:
     """RT-01：decode 一次公开调用的阶段级 host 成本（真机实测，不是推断）。"""
     import ascend_fla.platform as plat
@@ -369,6 +399,18 @@ def check_bridge(bd: int, iters: int = 400) -> int:
     print("  符号探测（CANN 有没有 descriptor/executor 复用 API）：")
     for sym, ok in _probe_reuse_symbols().items():
         print(f"    {sym:<34} {'有' if ok else '无'}")
+    print("  stream 取法核对（公开 API vs torch_npu 私有裸指针）：")
+    bad_stream = []
+    try:
+        for label, public, fast, same in _probe_stream_getters():
+            print(f"    {label:<32} public={public:#x} raw={fast:#x} "
+                  f"{'一致' if same else '** 不一致 **'}")
+            if not same:
+                bad_stream.append(label)
+    except Exception as exc:  # noqa: BLE001
+        print(f"    取不到私有符号：{type(exc).__name__}: {exc}")
+        bad_stream.append("unavailable")
+    print(f"  桥当前用的 stream 快路径：{getattr(b, 'stream_fast_path', lambda: 'n/a')()}")
 
     x = make(1, 1, KIMI["H"], KIMI["HV"], seed=7)
     d = {k: npu(v) for k, v in x.items()}
@@ -450,15 +492,18 @@ def check_bridge(bd: int, iters: int = 400) -> int:
     scalars = {n: 1 for n in op.scalar_names}
     scalars.update(B=1, HV=KIMI["HV"], H=KIMI["H"], T=1, has_initial=1,
                    scale=HEAD_DIM ** -0.5)
-    print(f"  复用计划的缓存键 + 命中查询      {_plan_key_cost(probe, scalars, op.scalar_names):.3f} µs"
-          f"   （铁律三：键不能比缓存贵）")
+    print(f"  复用计划的缓存键 + 命中查询      {_plan_key_cost(probe, scalars, op):.3f} µs"
+          f"   （铁律三：键不能比缓存贵；nan = 这份 build 还没有键）")
     print(f"  stream 单独量（torch.npu.current_stream().npu_stream）"
           f" {_micro(b.current_stream_ptr):.3f} µs")
     top = max((s for s in order if s not in ("bridge_total", "public_total")),
               key=lambda s: out[s]["median"])
     print(f"  判定：最大单项是 **{top}**（中位 {out[top]['median']:.2f} µs，"
           f"占整次 {out[top]['median'] / total * 100:.0f}%）")
-    return 0
+    if bad_stream:
+        print(f"  判定：stream 取法在 {bad_stream} 上对不上 —— 桥必须走公开路径，"
+              f"不能用裸指针")
+    return 1 if bad_stream else 0
 
 
 # ---------------------------------------------------------------- A2 unit qualification
