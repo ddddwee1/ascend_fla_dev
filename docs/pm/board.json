@@ -6984,6 +6984,57 @@
           "9 处 verify_*_native.py 驱动脚本里的 choices=(1,2,3,4) argparse 字面量故意没动——核实过它们对应的是真实公开链路（上限确实是 4），不是同类缺陷。"
         ]
       }
+    },
+    {
+      "id": "RT-01",
+      "title": "runtime 桥的固定调用开销：decode 的 host 侧 ~48µs 瓶颈（现在是 decode 延迟的 91%）",
+      "wave": "W0",
+      "soc": "a5",
+      "priority": "P0",
+      "status": "assigned",
+      "model": [],
+      "kernel": [
+        "kda_fused_recurrent"
+      ],
+      "dtype": [
+        "fp32",
+        "bf16"
+      ],
+      "deps": [],
+      "write_set": [
+        "ascend_fla/runtime/binding.py",
+        "ascend_fla/runtime/compile.py",
+        "tests/test_runtime_binding.py",
+        "benchmarks/verify_decode.py",
+        "docs/research/runtime_bridge_overhead.md"
+      ],
+      "needs": {
+        "npu": true,
+        "ascriptor": true,
+        "fla": true
+      },
+      "spec": "docs/pm/tasks/RT-01.md",
+      "issue": null,
+      "pr": null,
+      "assignee": "limjiunnbin",
+      "assignee_caps": {
+        "agent": "PM 直接调度（用户指示：继续起子 session 做性能优化，不要停下来）",
+        "session": "pm-dispatched-worktree-subagent-rt-01",
+        "socs": "a5"
+      },
+      "branch": "task/RT-01",
+      "timebox_h": 24,
+      "origin": {
+        "kind": "user",
+        "note": "用户直接指示：继续起子 session 做性能优化任务。KDA-P2 把 decode 设备侧压到 ~5us 后，decode-call-overhead 这条 gap 从 P1 提到 P0——host 固定成本现在占 decode 总延迟约 91%，proposed_action 里最大单项（约 25us）在 runtime 桥层，不碰任何算子公开 API，没有写集冲突。"
+      },
+      "reports": [
+        {
+          "at": "2026-11-02T05:20",
+          "summary": "PM 直接调度派发（用户指示，不等外部 APPLY）。KDA-P2 收尾时给的测量方法提醒（在桥层直接测 host 开销，不要用墙钟减设备时间反推）已经写进任务规格。"
+        }
+      ],
+      "result": null
     }
   ],
   "label_github_login": "ascend-fla-pm-bot",
