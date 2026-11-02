@@ -2038,6 +2038,45 @@
       "hf32": "kda_prep 全部 7 个 kernel 都是 @kernel(mode='vec')/@vf()，源码 0 次 matmul/mmad/splitk；13 次真机采集里 aic_mac_ratio 与 cube_utilization 逐次（不只是均值）为 0.000。真机正控（跨进程：另一进程强制 allow_hf32=True 跑 4096² matmul 后退出，正控自己的哈希确认真的翻转了）下，kda_prep 的全部 8 个公开输出（3 前向+5 反向）三条链逐位相同——不暴露于 a5-fp32-cube-matmul-inherits-hf32，不需要任何 set_hf32 守卫。",
       "block_dim_ceiling_root_cause": "kda_prep 自己的 block_dim 上限不是实现限制，是声明耦合：kernels/projects/a5/kda_prep/runtime.py 维护一份 _BLOCK_DIMS，照抄 platform.py 给 kda_fwd/kda_bwd（不同 kernel）用的那个元组。真机验证 bd1→4→28 线性扩展（反向 7.047x、前向 5.986x，逐位相同、双 oracle 不变），没有饱和迹象。单独抬高需要改 ascend_fla/ops/kda/autograd.py（A2-15 写集）与 platform.py，是 ABI/架构决定，BF-09-P1 没有自己动手，留给用户决定（见 gaps.json 的 block-dim-ceiling）。",
       "environment_note": "本任务在 host 238 上以 host-native（非 Docker）方式运行，与 machine_specs.md 记录的 Docker 边界要求不一致——子 session 主动披露、称三个同日姊妹任务（HF-01/KDA-P1/GDN-P1）在这台机器上也是这样做的。按 D-PM-28（机器与卡归 assignee 自己管理，PM 不仲裁），PM 不对此做裁决，只如实记录；共享机器礼仪（健康/占用检查、锁、不碰他人进程）本身遵守良好，有真机记录。"
+    },
+    "gdn_p2_pipe_utilization": {
+      "recorded_at": "2026-11-02",
+      "task": "GDN-P2",
+      "note": "落地 GDN-P1 已测到但卡在 BF16 共用写集边界未提交的 scores/wy 静态分块（1.84x/3.45x）。公开签名（ascend_fla/ops/gdn_chunk_fwd.py）未改动——验证过改动不需要动它（SHA-256 e8a7a2a4…逐字与改动前相同，编译后 scalar_names 对全部 7 个前向入口不变）。完整表格见 docs/research/gdn_perf_fwd_p2.md 与 kernels/projects/a5/gdn_chunk_fwd_bf16/evidence/gdnp2-blocked-triangle.json（已提交，可本地核实哈希）。",
+      "environment": "A5 / Ascend950PR V100，CANN 9.1.0，host 238 card 1，python 3.12.14 / torch 2.12.0+cu130 / torch_npu 2.12.0。",
+      "reverified_gdn_p1_numbers": {
+        "note": "GDN-P1 预测的 1.838x/3.444x（T1024）、1.841x/3.453x（T4096）在当前 main 上重新真机测过，FP32 最大偏差 0.25%，BF16（同一套 kernel 对象）独立确认。",
+        "fp32_t1024": {
+          "scores": 1.8426,
+          "wy": 3.4456,
+          "total": 1.5803
+        },
+        "fp32_t4096": {
+          "scores": 1.8431,
+          "wy": 3.458,
+          "total": 1.5822
+        },
+        "bf16_t1024": {
+          "scores": 1.8442,
+          "wy": 3.4427,
+          "total": 1.5857
+        },
+        "bf16_t4096": {
+          "scores": 1.8437,
+          "wy": 3.4546,
+          "total": 1.5861
+        }
+      },
+      "bitwise_verification": "56 行（28 个契约 case × 2 个 dtype）× 2 份 build，public 输出 SHA-256 0/56 不匹配，13 个 per-stage checkpoint 也 0/56 不匹配。FP32 的 o/final_state 哈希与 GDN-P1 发布的哈希逐字相同（cd985f2170bf2745…/2c540d8f6d156305…）。CCE 发射 diff：只有 scores（3/7 生成文件）与 wy（3/7）变化，两个 prepare、两个 output、scan 逐字节相同；其中 5 个 base 侧与 3 个 candidate 侧文件哈希与 GDN-P1 的表逐位相同。",
+      "companion_clause_check": {
+        "note": "占用率在两个改动的 stage 上都下降却更快（FP32 scores 0.977→0.957、wy 0.973→0.907；BF16 0.976→0.957、0.972→0.905）——第四个独立实例的占用率盲区反例。真机同卡三明治（profiler 关闭）：改动后 bd28 比改动前最佳配置（bd28）快 1.32x（FP32）/1.41x（BF16）host-visible、1.46x 设备侧；改动后非最优的 bd16 已经超过改动前最佳配置，结论不依赖“恰好共享最优点”。满足 AGENTS.md §6 新配套约束。"
+      },
+      "pipe_after_change_bd28": "scan 0.938/0.939、scores 0.939/0.945、output 0.853/0.854、wy 0.871/0.873（FP32/BF16），合计 96.1%/97.3% 设备时间达标；prepare（3.9%/2.7%）差 19.4 点，绝对值仅 48us，判定不值得优化。",
+      "hf32": "HF32 Eligible=NO、aic_mac_ratio 恒 0.0000，5 个 stage × 2 个 build × 2 个 dtype × 3 个 block_dim 全部确认；a5-fp32-cube-matmul-inherits-hf32 在 GDN 前向路径仍无可达点，不需要 set_hf32 守卫。",
+      "not_done": [
+        "gdn_chunk_fwd/kernels/stages.py（legacy，不在公开路径）与四个 gdn2_*/pgdn_* 副本仍是未分块的扁平三角——PGDN 已经修过（PK-08），gdn2_* 属于 reserved_paths 没碰；移植是独立决定。",
+        "scan 现在是最大的 stage（bd28 占 41.70%），结构上已经到顶（按 B*HV=32 切分，GetVecNum()==32 在 bd16 就饱和）——GDN-P1 已经从源码预测过这一点，下一轮优化应该去这里，是真实的序列递归问题，不是可去掉的守卫。"
+      ]
     }
   }
 }
