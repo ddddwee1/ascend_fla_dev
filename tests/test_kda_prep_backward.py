@@ -256,32 +256,98 @@ def _prep_runtime_module():
     return module
 
 
-@pytest.mark.parametrize('namespace', ['chunk', 'decode'])
-def test_prep_block_dim_ceiling_tracks_the_platform_capability(namespace):
-    """``kda_prep`` keeps its OWN copy of the block_dim ceiling.
+#: The block_dims measured bitwise-identical and inside the frozen budgets on A5
+#: real hardware at the real model shape B1/T4096/H32/HV32 (BF-09-P1 measurement,
+#: BF-09-P2 recheck after landing). 28 == 56/56 physical vector cores.
+MEASURED_PREP_BLOCK_DIMS = (1, 2, 3, 4, 8, 16, 28)
 
-    BF-09-P1 measured (A5 real hardware, card 2 serial, real shape
-    B1/T4096/HV32) that the prep backward chain scales essentially linearly
-    with ``block_dim`` all the way to 28 — 56 of 56 physical vector cores —
-    and that every ``block_dim`` in 1..28 returns BITWISE IDENTICAL gradients.
-    The chunk ceiling of 4 is therefore not a limit of these kernels; it is
-    inherited from the upstream ``kda_fwd``/``kda_bwd`` contract that governs
-    *different* kernels (``gaps.json`` ``block-dim-ceiling``), and the decode
-    namespace of this very unit already runs the same factories at 28.
 
-    Nothing locked this duplicated literal to ``platform.py`` before, so a
-    future task could lift the ops-layer ceiling and leave the prep unit
-    silently pinned (or vice versa). Pin the two together so whoever lifts one
-    is pointed straight at the other.
+def _declared_prep_grid(runtime):
+    assert not hasattr(runtime, '_BLOCK_DIMS'), (
+        'kda_prep/runtime.py re-introduced a hand-copied _BLOCK_DIMS literal; '
+        'BF-09-P2 replaced it with _block_dims() reading platform.py '
+        '(docs/research/kda_prep_backward_p2.md)')
+    assert hasattr(runtime, '_block_dims'), (
+        'kda_prep/runtime.py no longer exposes _block_dims(); the unit must READ '
+        'its block_dim grid from ascend_fla/platform.py, not declare its own')
+    return tuple(runtime._block_dims())
+
+
+def test_prep_block_dim_grid_is_read_from_the_platform_capability():
+    """``kda_prep`` must READ its block_dim grid, never keep its own copy.
+
+    BF-09-P1's root cause: this unit hand-copied a ``(1, 2, 3, 4)`` chunk
+    literal that mirrored the *upstream* ``kda_fwd``/``kda_bwd`` contract
+    (``gaps.json`` ``block-dim-ceiling``) — a limit of *different* kernels.
+    Two coupled declarations with no common authority. BF-09-P2 removed the
+    copy: ``_block_dims()`` now derives the grid from ``platform.py``, the
+    union over the declared paths, so whoever moves one moves both and no
+    block_dim the ops layer admits on either path can be refused here.
+
+    This is the drift guard the copy never had. If it fails, the capability
+    table and this unit disagree about the device grid — fix the derivation,
+    do not re-introduce a literal.
+    """
+    from ascend_fla import platform
+
+    declared = _declared_prep_grid(_prep_runtime_module())
+    union = tuple(sorted(set(platform.supported_block_dim('a5', 'chunk'))
+                         | set(platform.supported_block_dim('a5', 'decode'))))
+    assert declared == union, (
+        f'kda_prep/runtime.py _block_dims() = {declared} but the union of '
+        f"platform.supported_block_dim('a5', 'chunk'/'decode') = {union}")
+    assert declared == MEASURED_PREP_BLOCK_DIMS, (
+        f'kda_prep/runtime.py now declares {declared}, but the grid measured '
+        f'bitwise-identical and inside the frozen backward budgets on A5 real '
+        f'hardware is {MEASURED_PREP_BLOCK_DIMS} '
+        '(docs/research/kda_prep_backward_p2.md). A declared block_dim with no '
+        'real-hardware evidence is exactly what AGENTS.md section 7 forbids; '
+        'measure it or do not declare it.')
+
+
+def test_prep_block_dim_grid_follows_the_capability_table_at_runtime():
+    """Positive control that the grid is READ, not copied.
+
+    ``declared == union`` alone would also hold for a lucky hand-copied
+    literal — which is exactly the state BF-09-P1 found and BF-09-P2 removed.
+    Move the capability table and the unit must move with it; also check that
+    the enforcement point (``prepare_backward``) uses the same derived grid, so
+    a widened declaration cannot drift away from what actually gets accepted.
     """
     from ascend_fla import platform
 
     runtime = _prep_runtime_module()
-    assert tuple(runtime._BLOCK_DIMS[namespace]) == platform.supported_block_dim('a5', namespace), (
-        f"kda_prep/runtime.py _BLOCK_DIMS[{namespace!r}] = "
-        f"{tuple(runtime._BLOCK_DIMS[namespace])} but platform.supported_block_dim"
-        f"('a5', {namespace!r}) = {platform.supported_block_dim('a5', namespace)}; "
-        "lift both together or neither (see docs/research/kda_prep_backward_p1.md)")
+    original = platform.CAPABILITIES['a5']['supported_block_dim']
+    try:
+        platform.CAPABILITIES['a5']['supported_block_dim'] = {
+            'chunk': (1, 2), 'decode': (1, 2, 64)}
+        runtime._block_dims.cache_clear()
+        assert runtime._block_dims() == (1, 2, 64)
+        with pytest.raises(ValueError) as refused:
+            runtime.prepare_backward('a5', 28)
+        assert '(1, 2, 64)' in str(refused.value) and '28' in str(refused.value)
+    finally:
+        platform.CAPABILITIES['a5']['supported_block_dim'] = original
+        runtime._block_dims.cache_clear()
+    assert runtime._block_dims() == MEASURED_PREP_BLOCK_DIMS
+
+
+@pytest.mark.parametrize('namespace', ['chunk', 'decode'])
+def test_prep_accepts_every_block_dim_the_ops_layer_admits(namespace):
+    """No caller the ops layer lets through may be rejected by the prep unit.
+
+    ``ops/kda/chunk.py`` and ``ops/kda/fused_recurrent.py`` gate on
+    ``platform.supported_block_dim('a5', 'chunk'/'decode')`` and then hand that
+    same value to this unit. A prep grid that is not a superset would turn an
+    ops-admitted call into a late ``ValueError`` from the kernel unit.
+    """
+    from ascend_fla import platform
+
+    admitted = set(platform.supported_block_dim('a5', namespace))
+    declared = set(_declared_prep_grid(_prep_runtime_module()))
+    assert admitted <= declared, (
+        f'ops layer admits block_dim {sorted(admitted - declared)} on the '
+        f'{namespace!r} path but kda_prep/runtime.py declares {sorted(declared)}')
 
 
 def test_chunk_compile_includes_future_training_vendors(monkeypatch):

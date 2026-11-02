@@ -9,13 +9,44 @@ from pathlib import Path
 import torch
 
 _DTYPES = {torch.bfloat16: 'bf16', torch.float32: 'f32'}
-_BLOCK_DIMS = {'chunk': (1, 2, 3, 4), 'decode': (1, 2, 4, 8, 16, 28)}
+#: Only the op *name* differs between the two namespaces; both build the same
+#: ``make_norm``/``make_gate``/``make_beta`` factories, so the accepted block_dim
+#: grid below is one set for the whole unit, not one per namespace.
+_NAMESPACES = ('chunk', 'decode')
+
+
+@functools.lru_cache(maxsize=1)
+def _block_dims():
+    """This unit's own block_dim grid, READ from the single A5 authority.
+
+    BF-09-P1 found the ceiling here was a hand-copied ``(1, 2, 3, 4)`` literal
+    that mirrored the *upstream* ``kda_fwd``/``kda_bwd`` contract (``gaps.json``
+    ``block-dim-ceiling``) — a limit of different kernels. These kernels are
+    ``@kernel(mode='vec')`` and split their work items by
+    ``GetVecIdx()/GetVecNum()`` (``== 2 * block_dim``), each work item reading
+    and writing only its own rows, so the output is a pure function of the work
+    item and independent of how work items land on cores.
+
+    Measured on A5 real hardware at the real model shape B1/T4096/H32/HV32:
+    every block_dim in (1, 2, 3, 4, 8, 16, 28) returns BITWISE IDENTICAL
+    gradients, stays inside the frozen ``backward_budgets.json``, and the
+    backward chain scales linearly to 28 — 56 of 56 physical vector cores
+    (BF-09-P1 7.047x / BF-09-P2 recheck; see
+    ``docs/research/kda_prep_backward_p2.md``).
+
+    Read the capability table instead of copying from it: the union over the
+    declared paths, so no block_dim the ops layer admits on *either* path can be
+    refused here, and whoever moves ``platform.py`` moves this with it.
+    """
+    from ascend_fla.platform import supported_block_dim
+
+    return tuple(sorted({d for path in _NAMESPACES for d in supported_block_dim('a5', path)}))
 
 
 @functools.lru_cache(maxsize=2)
 def kernels(namespace='chunk'):
-    if namespace not in _BLOCK_DIMS:
-        raise ValueError('KDA prep namespace must be chunk or decode')
+    if namespace not in _NAMESPACES:
+        raise ValueError(f'KDA prep namespace must be one of {_NAMESPACES}, got {namespace!r}')
     from ascriptor.a5 import bf16, f32
 
     path = Path(__file__).parent / 'kernels' / 'forward.py'
@@ -39,8 +70,12 @@ def prepare(device='a5', block_dim=1, namespace='chunk'):
     """Register every dtype vendor before the process executes a custom op."""
     from ascend_fla.runtime.compile import compile_kernel
 
-    if device != 'a5' or namespace not in _BLOCK_DIMS or block_dim not in _BLOCK_DIMS[namespace]:
-        raise ValueError('KDA prep requires a5 and a supported chunk/decode block_dim')
+    if device != 'a5':
+        raise ValueError(f'KDA prep requires device a5, got {device!r}')
+    if namespace not in _NAMESPACES:
+        raise ValueError(f'KDA prep namespace must be one of {_NAMESPACES}, got {namespace!r}')
+    if block_dim not in _block_dims():
+        raise ValueError(f'KDA prep block_dim must be one of {_block_dims()}, got {block_dim!r}')
     return {name: compile_kernel(fn, device=device, block_dim=block_dim)
             for name, fn in kernels(namespace).items()}
 
@@ -121,8 +156,10 @@ def prepare_backward(device='a5', block_dim=1):
     """All raw-gradient vendors must be ready before the first custom launch."""
     from ascend_fla.runtime.compile import compile_kernel
 
-    if device != 'a5' or block_dim not in _BLOCK_DIMS['chunk']:
-        raise ValueError('KDA prep backward requires a5 and chunk block_dim 1,2,3,4')
+    if device != 'a5':
+        raise ValueError(f'KDA prep backward requires device a5, got {device!r}')
+    if block_dim not in _block_dims():
+        raise ValueError(f'KDA prep backward block_dim must be one of {_block_dims()}, got {block_dim!r}')
     return {name: compile_kernel(fn, device=device, block_dim=block_dim)
             for name, fn in backward_kernels().items()}
 
