@@ -110,7 +110,7 @@ _First target family; used by Kimi-Linear_
 | A5-03 | [#49](https://github.com/ddddwee1/ascend_fla_dev/issues/49) | `a5` | fp32 | 🔒 gated (wave:W-A3) | ★ start |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ start |
 | KDA-P2 | [#158](https://github.com/ddddwee1/ascend_fla_dev/issues/158) | `a5` | fp32、bf16 | ✅ done | ★ start |
-| RT-01 | — | `a5` | fp32、bf16 | 🔵 assigned | ★ start |
+| RT-01 | [#163](https://github.com/ddddwee1/ascend_fla_dev/issues/163) | `a5` | fp32、bf16 | 🔵 assigned | ★ start |
 | A2-14 | [#41](https://github.com/ddddwee1/ascend_fla_dev/issues/41) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-15 | [#42](https://github.com/ddddwee1/ascend_fla_dev/issues/42) | `a2` | bf16、fp32 | 🔵 assigned |  |
 | A2-16 | [#43](https://github.com/ddddwee1/ascend_fla_dev/issues/43) | `a2` | bf16、fp32 | 🔒 gated (用户已放行（D-PM-43），待前置任务与规格) |  |
