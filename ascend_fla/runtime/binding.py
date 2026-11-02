@@ -14,6 +14,11 @@ torch NPU tensor 的 ``data_ptr()`` 交给 ``aclCreateTensor``，**零拷贝**�
   ``HostSpec`` 决定（``spec.inputs + spec.scalars + spec.outputs``）。
 * stream 指针取自 ``torch.npu.current_stream().npu_stream``。
 * CANN 需要 ``ASCEND_CUSTOM_OPP_PATH`` 指向 vendor 树才能找到算子的 JSON 配置。
+* **两段式调用里 descriptor 与 executor 都可以复用**：``GetWorkspaceSize`` 之后对
+  executor 调 ``aclSetAclOpExecutorRepeatable``，之后每次只用
+  ``aclSetInput/OutputTensorAddr`` 换 GM 地址。形状固定、循环调用的场景（decode）
+  因此不必每步重建 8 个 aclTensor、重查一次 workspace —— 见 :class:`_LaunchPlan`，
+  实测数字见 ``docs/research/runtime_bridge_overhead.md``。
 
 torch_npu 的可用面比想象的窄：在内置算子包不覆盖的 SoC 上，``torch.zeros`` 这类
 要走算子的 API 会失败，但 ``torch.empty`` / H2D / D2H / ``data_ptr`` / stream 都可用
@@ -28,7 +33,8 @@ from typing import Any
 
 import torch
 
-__all__ = ["ACL_DTYPE", "SCALAR_CTYPE", "AclnnOp", "acl_libs", "current_stream_ptr", "register_custom_opp_path"]
+__all__ = ["ACL_DTYPE", "MAX_LAUNCH_PLANS", "REUSE_ENV", "SCALAR_CTYPE", "AclnnOp",
+           "acl_libs", "current_stream_ptr", "register_custom_opp_path", "reuse_enabled"]
 
 # 取自 CANN 9.1.0 的 acl/acl_base_rt.h（实测核对，不要凭记忆填）
 ACL_DTYPE: dict[torch.dtype, int] = {
@@ -86,6 +92,35 @@ class _AclLibs:
         self.destroy_tensor = self.nnop.aclDestroyTensor
         self.destroy_tensor.argtypes = [ctypes.c_void_p]
         self.destroy_tensor.restype = ctypes.c_int
+        self.reuse = self._bind_reuse()
+
+    def _bind_reuse(self) -> bool:
+        """绑定 "可复用 executor" 那一组符号；缺任何一个就返回 False。
+
+        签名逐字取自 CANN 9.1.0 的 ``include/aclnn/acl_meta.h``（真机上读的头文件，
+        不是凭记忆）::
+
+            aclnnStatus aclSetAclOpExecutorRepeatable(aclOpExecutor *executor);
+            aclnnStatus aclSetInputTensorAddr(aclOpExecutor *, const size_t index,
+                                              aclTensor *, void *addr);
+            aclnnStatus aclSetOutputTensorAddr(aclOpExecutor *, const size_t index,
+                                               aclTensor *, void *addr);
+            aclnnStatus aclDestroyAclOpExecutor(aclOpExecutor *executor);
+        """
+        try:
+            self.set_repeatable = self.nnop.aclSetAclOpExecutorRepeatable
+            self.set_input_addr = self.nnop.aclSetInputTensorAddr
+            self.set_output_addr = self.nnop.aclSetOutputTensorAddr
+            self.destroy_executor = self.nnop.aclDestroyAclOpExecutor
+        except AttributeError:
+            return False
+        for fn in (self.set_repeatable, self.destroy_executor):
+            fn.argtypes = [ctypes.c_void_p]
+            fn.restype = ctypes.c_int
+        for fn in (self.set_input_addr, self.set_output_addr):
+            fn.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p]
+            fn.restype = ctypes.c_int
+        return True
 
 
 def acl_libs() -> _AclLibs:
@@ -176,6 +211,24 @@ def current_stream_ptr() -> int:
     return int(ptr)
 
 
+def _make_acl_tensor(libs: _AclLibs, t: torch.Tensor) -> int:
+    """一个 torch NPU tensor → 一个 aclTensor handle。``data_ptr`` 直接交出去，零拷贝。"""
+    if not t.is_contiguous():
+        raise AclError(f"aclTensor 要求 contiguous 输入，收到 stride={t.stride()}")
+    if t.dtype not in ACL_DTYPE:
+        raise AclError(f"dtype {t.dtype} 没有对应的 aclDataType；已知 {list(ACL_DTYPE)}")
+    ndim = t.dim()
+    dims = (ctypes.c_int64 * ndim)(*t.shape)
+    strides = (ctypes.c_int64 * ndim)(*t.stride())
+    handle = libs.create_tensor(
+        dims, ndim, ACL_DTYPE[t.dtype], strides, 0, ACL_FORMAT_ND,
+        dims, ndim, ctypes.c_void_p(t.data_ptr()),
+    )
+    if not handle:
+        raise AclError(f"aclCreateTensor 返回空（shape={tuple(t.shape)} dtype={t.dtype}）")
+    return handle
+
+
 class _AclTensors:
     """一批 aclTensor 的生命周期管理 —— 退出时逐个 destroy，不泄漏。"""
 
@@ -186,21 +239,11 @@ class _AclTensors:
     def __enter__(self) -> list[int]:
         libs = acl_libs()
         for t in self._tensors:
-            if not t.is_contiguous():
-                raise AclError(f"aclTensor 要求 contiguous 输入，收到 stride={t.stride()}")
-            if t.dtype not in ACL_DTYPE:
-                raise AclError(f"dtype {t.dtype} 没有对应的 aclDataType；已知 {list(ACL_DTYPE)}")
-            ndim = t.dim()
-            dims = (ctypes.c_int64 * ndim)(*t.shape)
-            strides = (ctypes.c_int64 * ndim)(*t.stride())
-            handle = libs.create_tensor(
-                dims, ndim, ACL_DTYPE[t.dtype], strides, 0, ACL_FORMAT_ND,
-                dims, ndim, ctypes.c_void_p(t.data_ptr()),
-            )
-            if not handle:
+            try:
+                self._handles.append(_make_acl_tensor(libs, t))
+            except AclError:
                 self.__exit__(None, None, None)
-                raise AclError(f"aclCreateTensor 返回空（shape={tuple(t.shape)} dtype={t.dtype}）")
-            self._handles.append(handle)
+                raise
         return self._handles
 
     def __exit__(self, *exc: object) -> None:
@@ -208,6 +251,66 @@ class _AclTensors:
         for h in self._handles:
             libs.destroy_tensor(ctypes.c_void_p(h))
         self._handles.clear()
+
+
+#: 关掉 descriptor/executor 复用（见 :class:`_LaunchPlan`）。``"0"`` 退回每次重建的老路径。
+#: 只在 :class:`AclnnOp` 构造时读一次 —— 放在每次调用的热路径上读环境变量本身就要
+#: 几百纳秒，而这条优化省下来的正是这个量级的几十倍（AGENTS.md §6 铁律三）。
+REUSE_ENV = "ASCEND_FLA_BRIDGE_REUSE"
+
+#: 一个算子最多留几份计划。超了按插入序淘汰最旧的（destroy executor + descriptor）。
+#: 每份计划只占 host 内存（n 个 aclTensor + 1 个 aclOpExecutor），不占设备显存。
+MAX_LAUNCH_PLANS = 8
+
+
+def reuse_enabled() -> bool:
+    """复用总开关：库里有那组符号，且环境变量没把它显式关掉。
+
+    :class:`AclnnOp` 构造时读一次 —— 每次调用都 ``os.environ.get`` 要几百纳秒，
+    而这条优化省的正是同一个量级的几十倍（AGENTS.md §6 铁律三）。
+    """
+    return acl_libs().reuse and os.environ.get(REUSE_ENV, "1") != "0"
+
+
+class _LaunchPlan:
+    """一个 (形状, stride, dtype, device, 标量值) 组合的可复用启动计划。
+
+    **为什么需要它。** decode 在循环里对同一个算子反复调同一组形状，每次只有
+    ``data_ptr`` 变。老路径每次都重建全部 aclTensor descriptor 并重查
+    ``aclnnXxxGetWorkspaceSize``（它会连带构造一个新的 ``aclOpExecutor``，host 侧
+    tiling 就在这一步）——两件事的输入都没变，结果必然相同。
+
+    **CANN 正好为这件事留了接口**（``acl_meta.h``，不是我们自己发明的绕行）：
+    ``GetWorkspaceSize`` 之后对 executor 调一次 ``aclSetAclOpExecutorRepeatable``，
+    它就不再被 ``aclnnXxx`` 回收；之后每次只用 ``aclSetInput/OutputTensorAddr``
+    换地址，再直接 ``aclnnXxx``。
+
+    **这不改算术。** 换的只是 GM 地址，tiling / block_dim / 标量全部来自同一次
+    ``GetWorkspaceSize``，所以输出必须逐位相同 —— 这是验收判据，不是期望。
+
+    **键里为什么连 stride 和 device 一起放。** 它既是缓存键也是**唯一的校验**：
+    命中就意味着形状、stride、dtype、device 与当初通过校验的那次完全一致，所以热路径
+    不需要再查一遍 contiguous / device。反过来，形状相同但 stride 不同（非连续视图）
+    会算出不同的键，于是落到冷路径、由 :func:`_make_acl_tensor` 照旧报错 ——
+    不会静默拿着错的 descriptor 跑（AGENTS.md §7）。
+    """
+
+    __slots__ = ("handles", "c_handles", "executor", "ws_size", "addrs")
+
+    def __init__(self, handles: list[int], executor: int, ws_size: int,
+                 addrs: list[int]) -> None:
+        self.handles = handles
+        self.c_handles = [ctypes.c_void_p(h) for h in handles]
+        self.executor = executor
+        self.ws_size = ws_size
+        self.addrs = addrs
+
+    def destroy(self, libs: _AclLibs) -> None:
+        libs.destroy_executor(ctypes.c_void_p(self.executor))
+        for h in self.handles:
+            libs.destroy_tensor(ctypes.c_void_p(h))
+        self.handles.clear()
+        self.c_handles.clear()
 
 
 class AclnnOp:
@@ -265,6 +368,11 @@ class AclnnOp:
         self._n_tensors = n_tensors
         # workspace 按 device 复用：16MB 级别的分配不该每次调用都做一次
         self._ws_cache: dict[tuple[int, int], torch.Tensor] = {}
+        # descriptor/executor 复用。计划**按线程**存：一个 repeatable executor 不能
+        # 被两个线程同时发射（第二个线程改地址时第一个可能正在用），线程本地化既避开
+        # 这件事，也省掉热路径上的加解锁。见 _LaunchPlan。
+        self._reuse = reuse_enabled()
+        self._plan_store = threading.local()
 
     def _workspace(self, size: int, device: torch.device) -> torch.Tensor:
         key = (device.index or 0, 0)
@@ -273,6 +381,91 @@ class AclnnOp:
             buf = torch.empty(max(size, 1), dtype=torch.uint8, device=device)
             self._ws_cache[key] = buf
         return buf
+
+    def _scalar_values(self, scalars: dict[str, float]) -> tuple:
+        """标量的**归一化值**（int / float）。既喂给 ctypes，也进复用计划的键。
+
+        键里放归一化后的值而不是原对象，是故意的：``int`` / ``float`` 按值相等，而
+        别的对象（比如 0 维 tensor）按 id 哈希 —— 那样同一个对象被改了值、键却没变，
+        就会拿着上一组标量算出来的 tiling 跑新值，而且一声不响。
+        """
+        return tuple(float(scalars[n]) if ct is ctypes.c_double else int(scalars[n])
+                     for n, ct in zip(self.scalar_names, self._scalar_ctypes))
+
+    def _scalar_args(self, values: tuple) -> list:
+        """归一化值 → aclnn 接口层的 ctypes 值。整型 int64，浮点 **double**（见模块文档）。"""
+        return [ct(v) for ct, v in zip(self._scalar_ctypes, values)]
+
+    def _plans(self) -> dict:
+        plans = getattr(self._plan_store, "plans", None)
+        if plans is None:
+            plans = self._plan_store.plans = {}
+        return plans
+
+    def _build_plan(self, key: tuple, ordered: list[torch.Tensor],
+                    scalar_vals: list, device: torch.device) -> _LaunchPlan:
+        """冷路径：建 descriptor、查 workspace、把 executor 标成可复用并留下。"""
+        libs = acl_libs()
+        handles: list[int] = []
+        try:
+            for t in ordered:
+                handles.append(_make_acl_tensor(libs, t))
+        except AclError:
+            # 中途失败不能把已建的 descriptor 丢在那儿 —— 调用方可能会改了形状再试。
+            for h in handles:
+                libs.destroy_tensor(ctypes.c_void_p(h))
+            raise
+        n_in = len(self.input_names)
+        ws_size = ctypes.c_uint64(0)
+        executor = ctypes.c_void_p()
+        rc = self._get_ws(*[ctypes.c_void_p(h) for h in handles[:n_in]], *scalar_vals,
+                          *[ctypes.c_void_p(h) for h in handles[n_in:]],
+                          ctypes.byref(ws_size), ctypes.byref(executor))
+        if rc != 0:
+            for h in handles:
+                libs.destroy_tensor(ctypes.c_void_p(h))
+            raise AclError(f"aclnn{self.op_name}GetWorkspaceSize 失败 rc={rc}")
+        rc = libs.set_repeatable(executor)
+        if rc != 0:
+            for h in handles:
+                libs.destroy_tensor(ctypes.c_void_p(h))
+            raise AclError(
+                f"aclSetAclOpExecutorRepeatable 失败 rc={rc}（算子 {self.op_name}）。"
+                f"这台机器上 executor 复用不可用；设 {REUSE_ENV}=0 退回每次重建 "
+                f"descriptor 的老路径（会慢，但功能一致）。"
+            )
+        plans = self._plans()
+        while len(plans) >= MAX_LAUNCH_PLANS:
+            plans.pop(next(iter(plans))).destroy(libs)
+        plan = _LaunchPlan(handles, executor.value, ws_size.value,
+                           [t.data_ptr() for t in ordered])
+        plans[key] = plan
+        return plan
+
+    def _launch(self, plan: _LaunchPlan, ordered: list[torch.Tensor],
+                device: torch.device) -> None:
+        """热路径：只把变了的 data_ptr 推给 executor，然后发射。"""
+        libs = acl_libs()
+        addrs = plan.addrs
+        n_in = len(self.input_names)
+        for i, t in enumerate(ordered):
+            ptr = t.data_ptr()
+            if ptr == addrs[i]:
+                continue
+            setter = libs.set_input_addr if i < n_in else libs.set_output_addr
+            rc = setter(plan.executor, i if i < n_in else i - n_in,
+                        plan.c_handles[i], ctypes.c_void_p(ptr))
+            if rc != 0:
+                raise AclError(
+                    f"{self.op_name}: aclSet{'Input' if i < n_in else 'Output'}TensorAddr "
+                    f"失败 rc={rc}（第 {i} 个张量）"
+                )
+            addrs[i] = ptr
+        ws = self._workspace(plan.ws_size, device)
+        rc = self._run(ctypes.c_void_p(ws.data_ptr()), plan.ws_size, plan.executor,
+                       ctypes.c_void_p(current_stream_ptr()))
+        if rc != 0:
+            raise AclError(f"aclnn{self.op_name} 执行失败 rc={rc}")
 
     def __call__(
         self,
@@ -296,6 +489,20 @@ class AclnnOp:
 
         ordered = [inputs[n] for n in self.input_names] + [outputs[n] for n in self.output_names]
         device = ordered[0].device
+
+        if self._reuse:
+            # 键同时充当校验：命中 ⇒ 形状/stride/dtype/device/标量与建计划那次完全一致。
+            values = self._scalar_values(scalars)
+            key = (tuple((t.shape, t.stride(), t.dtype, t.device) for t in ordered), values)
+            plan = self._plans().get(key)
+            if plan is None:
+                for t in ordered:
+                    if t.device.type != "npu":
+                        raise AclError(f"{self.op_name}: 期望 NPU 张量，收到 device={t.device}")
+                plan = self._build_plan(key, ordered, self._scalar_args(values), device)
+            self._launch(plan, ordered, device)
+            return outputs
+
         for t in ordered:
             if t.device.type != "npu":
                 raise AclError(f"{self.op_name}: 期望 NPU 张量，收到 device={t.device}")
@@ -303,10 +510,7 @@ class AclnnOp:
         with _AclTensors(ordered) as handles:
             in_handles = [ctypes.c_void_p(h) for h in handles[: len(self.input_names)]]
             out_handles = [ctypes.c_void_p(h) for h in handles[len(self.input_names):]]
-            scalar_vals = [
-                ct(float(scalars[n]) if ct is ctypes.c_double else int(scalars[n]))
-                for n, ct in zip(self.scalar_names, self._scalar_ctypes)
-            ]
+            scalar_vals = self._scalar_args(self._scalar_values(scalars))
 
             ws_size = ctypes.c_uint64(0)
             executor = ctypes.c_void_p()
@@ -322,6 +526,21 @@ class AclnnOp:
                 raise AclError(f"aclnn{self.op_name} 执行失败 rc={rc}")
         return outputs
 
+    def release_plans(self) -> int:
+        """销毁本线程留下的 descriptor/executor 计划，返回销毁了几份。
+
+        正常使用不需要调 —— 计划总数上限是 :data:`MAX_LAUNCH_PLANS`，只占 host 内存。
+        测试要观察"换形状会重建计划"这件事时用它清场。
+        """
+        plans = self._plans()
+        libs = acl_libs()
+        count = len(plans)
+        for plan in plans.values():
+            plan.destroy(libs)
+        plans.clear()
+        return count
+
     def __repr__(self) -> str:  # pragma: no cover
         return (f"AclnnOp({self.op_name}, inputs={self.input_names}, "
-                f"scalars={self.scalar_names}, outputs={self.output_names})")
+                f"scalars={self.scalar_names}, outputs={self.output_names}, "
+                f"reuse={self._reuse})")

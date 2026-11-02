@@ -21,6 +21,12 @@
     求设备侧的边际。**不拆就别下"谁是瓶颈"的结论** —— 我先推断 decode 是带宽瓶颈，
     实测是每次调用的固定成本，差了一个数量级（AGENTS.md §6 铁律一）。
 
+``bridge``
+    ``split`` 只能说"固定成本主导"，说不出固定成本花在哪。这一项（RT-01）给公开调用的
+    每个 host 阶段单独插桩 —— 门控 / 布局准备 / aclTensor 构造 / ``GetWorkspaceSize`` /
+    stream 查询 / 入队 / 析构 —— 并报各阶段的 mean/median/min/p90。**不用"墙钟减设备
+    时间"反推**：设备侧已被 KDA-P2 压到 ~5µs，单次调用的 host 噪声比它大三个数量级。
+
 **一个 bd 一个进程**（铁律二：一个算子名一份 build），``bd`` 那项自动派子进程。
 
 用法::
@@ -39,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import pathlib
+import statistics
 import subprocess
 import sys
 import time
@@ -216,6 +223,241 @@ def check_split(bd: int) -> int:
     print(f"  固定成本       {full1 - marginal:8.1f} µs/次")
     print("  判定：固定成本" + ("主导 —— 先解 decode-call-overhead，不是调 kernel"
                               if (full1 - marginal) > 2 * marginal else "不再主导，可以回头看 kernel"))
+    return 0
+
+
+# ----------------------------------------------------------------------------- bridge
+# RT-01：把 decode 一次调用的 **host 固定成本**按阶段量出来。
+#
+# 为什么不用"墙钟减设备时间"反推：T=1 的设备侧已被 KDA-P2 压到 ~5µs，而单次调用的
+# host 噪声比这个大三个数量级（KDA-P2 的墙钟中位数要 6 轮才稳定符号）。所以这里**直接
+# 在桥层插桩**，每个阶段一个包装器 —— 不是每个 ctypes 调用一个：给 8 次
+# aclCreateTensor + 8 次 aclDestroyTensor 各包一层，包装器自己就比被测阶段贵
+# （AGENTS.md §6 铁律三同样适用于插桩）。所以 create / destroy 各只包一层
+# （``_AclTensors.__enter__`` / ``__exit__``），再用一个独立的微基准把"构造 ctypes
+# 数组"与"aclCreateTensor 本体"分开。
+_NS = time.perf_counter_ns
+
+#: 当前这一次公开调用的阶段累加器。列表做可变单元 —— 包装器闭包里要换掉它。
+_CUR: list[dict] = [{}]
+
+
+def _timed(owner, attr: str, name: str):
+    """把 ``owner.attr`` 换成计时版，返回原物以便还原。语义不变，只多两次取时间。"""
+    raw = getattr(owner, attr)
+
+    def wrapper(*a, **kw):
+        t0 = _NS()
+        try:
+            return raw(*a, **kw)
+        finally:
+            rec = _CUR[0]
+            rec[name] = rec.get(name, 0) + (_NS() - t0)
+
+    setattr(owner, attr, wrapper)
+    return raw
+
+
+def _wrapper_cost(iters: int = 20000) -> float:
+    """一个包装器自身的开销（ns）。阶段读数里含它自己的两次取时间，总计含整层调用。"""
+    class Box:
+        def noop(self):
+            return None
+
+    box = Box()
+    raw = box.noop
+    for _ in range(2000):
+        raw()
+    t0 = _NS()
+    for _ in range(iters):
+        raw()
+    bare = (_NS() - t0) / iters
+    _timed(box, "noop", "_cal")
+    wrapped = box.noop
+    for _ in range(2000):
+        wrapped()
+    t0 = _NS()
+    for _ in range(iters):
+        wrapped()
+    return (_NS() - t0) / iters - bare
+
+
+def _micro(fn, iters: int = 2000, warm: int = 200) -> float:
+    """一段纯 host 代码的每次耗时（µs）。只取最小值 —— 噪声是单边的（调度只会加）。"""
+    for _ in range(warm):
+        fn()
+    best = float("inf")
+    for _ in range(10):
+        t0 = _NS()
+        for _ in range(iters // 10):
+            fn()
+        best = min(best, (_NS() - t0) / (iters // 10))
+    return best / 1e3
+
+
+def _create_destroy_split(tensors) -> dict:
+    """微基准：把 "每次重建 8 个 aclTensor" 里的 ctypes 构造与 C 调用分开。
+
+    不在插桩路径上 —— 它回答的是"create 这一段里钱花在哪"，和阶段表分开报。
+    create 与 destroy **在同一个循环里**成对做：只 create 不 destroy 会攒下几万个
+    活 descriptor，分配器越跑越慢，量出来的数会偏大（第一版就是这么量的，数对不上
+    阶段表，这里改掉了）。
+    """
+    import ctypes
+
+    from ascend_fla.runtime import binding as b
+
+    libs = b.acl_libs()
+    specs = [(t.dim(), tuple(t.shape), tuple(t.stride()), b.ACL_DTYPE[t.dtype], t.data_ptr())
+             for t in tensors]
+
+    def build_arrays():
+        return [((ctypes.c_int64 * ndim)(*shape), (ctypes.c_int64 * ndim)(*stride))
+                for ndim, shape, stride, _dt, _p in specs]
+
+    arrays = build_arrays()
+
+    def create_then_destroy():
+        handles = [libs.create_tensor(dims, len(dims), dt, strides, 0, b.ACL_FORMAT_ND,
+                                      dims, len(dims), ctypes.c_void_p(ptr))
+                   for (dims, strides), (_nd, _sh, _st, dt, ptr) in zip(arrays, specs)]
+        for h in handles:
+            libs.destroy_tensor(ctypes.c_void_p(h))
+
+    return dict(n_tensors=len(tensors), ctypes_us=_micro(build_arrays),
+                create_destroy_us=_micro(create_then_destroy))
+
+
+def _plan_key_cost(ordered, scalars, scalar_names) -> float:
+    """复用计划的缓存键要多少钱 —— 铁律三要求这个数是测的，不是想的。
+
+    键的表达式与 ``binding.AclnnOp.__call__`` 里那一行**逐字相同**；改那边要改这里。
+    """
+    def key():
+        return (tuple((t.shape, t.stride(), t.dtype, t.device) for t in ordered),
+                tuple(scalars[n] for n in scalar_names))
+
+    def key_and_lookup(_d={}):  # noqa: B006  故意共享，模拟命中
+        k = key()
+        _d.setdefault(k, 0)
+        return _d[k]
+
+    return _micro(key_and_lookup)
+
+
+def _probe_reuse_symbols() -> dict:
+    """aclnn 有没有"只换 data_ptr、不重建 descriptor"的 API —— 读符号，不猜。
+
+    签名出自 CANN 9.1.0 的 ``include/aclnn/acl_meta.h``（真机上读的，不是记忆）。
+    """
+    from ascend_fla.runtime import binding as b
+
+    libs = b.acl_libs()
+    wanted = ("aclSetAclOpExecutorRepeatable", "aclDestroyAclOpExecutor",
+              "aclSetInputTensorAddr", "aclSetOutputTensorAddr", "aclSetTensorAddr",
+              "aclInitTensor", "aclSetRawTensorAddr")
+    return {s: hasattr(libs.nnop, s) for s in wanted}
+
+
+def check_bridge(bd: int, iters: int = 400) -> int:
+    """RT-01：decode 一次公开调用的阶段级 host 成本（真机实测，不是推断）。"""
+    import ascend_fla.platform as plat
+    from ascend_fla.ops.kda import fused_recurrent as fr
+    from ascend_fla.runtime import binding as b
+
+    print(f"\n=== bridge：decode 一次公开调用的 host 阶段成本（kimi 形状 T=1，bd={bd}）===")
+    print("  符号探测（CANN 有没有 descriptor/executor 复用 API）：")
+    for sym, ok in _probe_reuse_symbols().items():
+        print(f"    {sym:<34} {'有' if ok else '无'}")
+
+    x = make(1, 1, KIMI["H"], KIMI["HV"], seed=7)
+    d = {k: npu(v) for k, v in x.items()}
+    fn = lambda: fused_recurrent_kda(  # noqa: E731
+        d["q"], d["k"], d["v"], d["g"], d["beta"],
+        initial_state=d["h0"], output_final_state=True, block_dim=bd)
+    o, ht = fn()
+    o_ref, ht_ref = reference(x)
+    err = max(rel_l2(o, o_ref), rel_l2(ht, ht_ref))
+    uninstrumented = timed(fn, warm=20, iters=200)
+    print(f"  未插桩整次墙钟     {uninstrumented:8.2f} µs/次   （精度 relL2={err:.2e}）")
+
+    op = fr._compiled(plat.resolve_soc(None), bd, torch.float32).op
+    cal = _wrapper_cost()
+    restore = [
+        (plat, "resolve_soc", _timed(plat, "resolve_soc", "soc")),
+        (plat, "require_qualified", _timed(plat, "require_qualified", "qualified")),
+        (fr, "_check", _timed(fr, "_check", "gate_shape")),
+        (fr, "_prepare_kernel_inputs", _timed(fr, "_prepare_kernel_inputs", "prep_inputs")),
+        (fr, "_check_types", _timed(fr, "_check_types", "gate_dtype")),
+        (fr, "_compiled", _timed(fr, "_compiled", "lookup")),
+        (b, "current_stream_ptr", _timed(b, "current_stream_ptr", "stream")),
+        (b._AclTensors, "__enter__", _timed(b._AclTensors, "__enter__", "create")),
+        (b._AclTensors, "__exit__", _timed(b._AclTensors, "__exit__", "destroy")),
+        (b.AclnnOp, "__call__", _timed(b.AclnnOp, "__call__", "bridge_total")),
+        (op, "_get_ws", _timed(op, "_get_ws", "getws")),
+        (op, "_run", _timed(op, "_run", "launch")),
+        (op, "_workspace", _timed(op, "_workspace", "wsbuf")),
+    ]
+    try:
+        for _ in range(20):
+            _CUR[0] = {}
+            fn()
+        torch.npu.synchronize()
+        records = []
+        for _ in range(iters):
+            _CUR[0] = rec = {}
+            t0 = _NS()
+            fn()
+            rec["public_total"] = _NS() - t0
+            records.append(rec)
+        torch.npu.synchronize()
+    finally:
+        for owner, attr, raw in reversed(restore):
+            setattr(owner, attr, raw)
+
+    inner_bridge = ("create", "destroy", "stream", "getws", "launch", "wsbuf")
+    inner_ops = ("soc", "qualified", "gate_shape", "prep_inputs", "gate_dtype", "lookup")
+    for rec in records:
+        rec["bridge_glue"] = rec["bridge_total"] - sum(rec.get(s, 0) for s in inner_bridge)
+        rec["ops_glue"] = (rec["public_total"] - rec["bridge_total"]
+                           - sum(rec.get(s, 0) for s in inner_ops))
+
+    order = (list(inner_ops) + ["ops_glue"] + list(inner_bridge)
+             + ["bridge_glue", "bridge_total", "public_total"])
+    total = statistics.median(r["public_total"] for r in records) / 1e3
+    print(f"  包装器自身开销     {cal / 1e3:8.3f} µs/层（13 层 ≈ {13 * cal / 1e3:.2f} µs，"
+          f"插桩后整次中位数 {total:.2f} µs）")
+    print(f"  {'stage':<14} {'mean µs':>9} {'median':>9} {'min':>9} {'p90':>9} "
+          f"{'% of public':>12}")
+    out = {}
+    for stage in order:
+        vals = sorted(r.get(stage, 0) / 1e3 for r in records)
+        n = len(vals)
+        out[stage] = dict(mean=statistics.fmean(vals), median=statistics.median(vals),
+                          min=vals[0], p90=vals[9 * n // 10])
+        mark = "  <<<" if stage in ("getws", "create", "destroy") else ""
+        print(f"  {stage:<14} {out[stage]['mean']:9.3f} {out[stage]['median']:9.3f} "
+              f"{out[stage]['min']:9.3f} {out[stage]['p90']:9.3f} "
+              f"{out[stage]['median'] / total * 100:11.1f}%{mark}")
+
+    probe = [d["q"], d["k"], d["v"], d["g"], d["beta"], d["h0"],
+             torch.empty(1, 1, KIMI["HV"], VALUE_DIM, dtype=torch.float32, device="npu"),
+             torch.empty(1, KIMI["HV"], HEAD_DIM, VALUE_DIM, dtype=torch.float32, device="npu")]
+    split = _create_destroy_split(probe)
+    print(f"  微基准（{split['n_tensors']} 个张量，不在插桩路径上，取多轮最小值）："
+          f"ctypes 构造 {split['ctypes_us']:.3f} µs、"
+          f"create+destroy 一轮 {split['create_destroy_us']:.3f} µs")
+    scalars = {n: 1 for n in op.scalar_names}
+    scalars.update(B=1, HV=KIMI["HV"], H=KIMI["H"], T=1, has_initial=1,
+                   scale=HEAD_DIM ** -0.5)
+    print(f"  复用计划的缓存键 + 命中查询      {_plan_key_cost(probe, scalars, op.scalar_names):.3f} µs"
+          f"   （铁律三：键不能比缓存贵）")
+    print(f"  stream 单独量（torch.npu.current_stream().npu_stream）"
+          f" {_micro(b.current_stream_ptr):.3f} µs")
+    top = max((s for s in order if s not in ("bridge_total", "public_total")),
+              key=lambda s: out[s]["median"])
+    print(f"  判定：最大单项是 **{top}**（中位 {out[top]['median']:.2f} µs，"
+          f"占整次 {out[top]['median'] / total * 100:.0f}%）")
     return 0
 
 
@@ -654,7 +896,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", nargs="+", default=["acc", "chain", "bd", "split"],
-                    choices=("acc", "chain", "bd", "split"))
+                    choices=("acc", "chain", "bd", "split", "bridge"))
     ap.add_argument("--block-dim", type=int, default=4)
     ap.add_argument("--_one", type=int, help="内部：bd 子进程只测这一个值")
     ap.add_argument("--soc", choices=("a5", "a2"), default="a5")
@@ -677,8 +919,8 @@ def main() -> int:
         return _one_bd(args._one, 1)
     rc = 0
     for name in args.check:
-        rc |= {"acc": check_acc, "chain": check_chain,
-               "bd": check_bd, "split": check_split}[name](args.block_dim)
+        rc |= {"acc": check_acc, "chain": check_chain, "bd": check_bd,
+               "split": check_split, "bridge": check_bridge}[name](args.block_dim)
     return rc
 
 
