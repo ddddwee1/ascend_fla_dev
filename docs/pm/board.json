@@ -7015,7 +7015,7 @@
       },
       "spec": "docs/pm/tasks/RT-01.md",
       "issue": 163,
-      "pr": null,
+      "pr": 164,
       "assignee": "limjiunnbin",
       "assignee_caps": {
         "agent": "PM 直接调度（用户指示：继续起子 session 做性能优化，不要停下来）",
@@ -7032,6 +7032,10 @@
         {
           "at": "2026-11-02T05:20",
           "summary": "PM 直接调度派发（用户指示，不等外部 APPLY）。KDA-P2 收尾时给的测量方法提醒（在桥层直接测 host 开销，不要用墙钟减设备时间反推）已经写进任务规格。"
+        },
+        {
+          "at": "2026-11-02T08:30",
+          "summary": "PM 独立复核真机证据（host 238 原始 sandwich-decode{,2,3}-bd16 三组 json 文件核实 min 耗时数字与报告逐位匹配：base 42.544/43.224，+lever1 25.618/26.831，+lever2 21.522，合计约 2.0x；本地复跑 test_runtime_binding.py 26 个测试全过；本地复现 test_a2_receipts_match_frozen_sources_and_publish_manifest 的新失败，确认是 binding.py 哈希被 A2-12 冻结导致，不是 RT-01 逻辑的问题）。**STATUS，不是 DONE，未合入**——PR #164 已开，但触发了 A2-12 的冻结源码哈希断言（任何改 binding.py 的任务都会触发，不只是本任务），需要用户决定：重新采 A2-12 的 A2 证据，还是把 source_sha256 改成历史指纹而不是对当前树的硬约束。PM 倾向后者（长期更稳健），但这是改一个正确性闸的语义，不是 PM自己能定的。"
         }
       ],
       "result": null
