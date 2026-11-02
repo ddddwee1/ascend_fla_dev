@@ -340,7 +340,8 @@ PM 在权威 workspace 上独立跑了 `benchmarks/diag_c1_multihead.py`，**上
 **2026-11-02 更新（KDA-P2，真机实测，severity 上调 P1→P0）**：真实公开路径 `kda_fused_recurrent_bf16` 的 decode T=1 设备侧时间被 KDA-P2 的 state 双缓冲进一步压到最快配置（bd16）**4.86~4.98µs**（原来的估计是 2.7~4.8µs/token 边际，现在是整段设备时间）。host 固定成本没有变（三明治测的墙钟下限 43.0~47.4µs）。**host 现在占 decode 总延迟约 91%**，设备侧已经不是主要成分——这条 gap 原来排 P1 是因为设备与 host 还是同量级，现在设备侧被压得更小，host 这一项的相对权重涨到了压倒性比例，应该优先处理。
 **测量方法提醒（KDA-P2 收尾时指出）**：91% 这个比例是「设备侧真机采集」+「墙钟下限（pooled min/p10）」算出来的，不是墙钟中位数——T=1 的信号量级（~1.3µs）比单次调用的 host 噪声（标准三轮量级，偶尔到几毫秒的离群值）小三个量级，中位数要 6 轮才能稳定符号。**接这条 gap 的人应该在桥层直接测 host 开销**，不要用「墙钟减设备时间」去反推——不然会重新踩 KDA-P2 bd28 那次差点把「变慢 11.4%」错报成结论的同一个坑。
 
-**2026-11-02 更新（RT-01，真机阶段级计时，不是推断，②③ 已经不成立）**：按单独的 stage 包装器（校准过包装本身的开销，1.96µs，没有把测量成本算进结论）测出 ~47µs 的真实分布——①原来把 `aclCreateTensor`/destroy 与 `GetWorkspaceSize` 合并估成一项“约 25µs”，实测前者 18.0µs（38.8%）、后者只有 1.88µs（4.1%），照字面修会修错那一半；原来没提到的 `torch.npu.current_stream()` 占 7.65µs（16.5%），是第二大单项。**②③（host 布局转换 15.4µs、输出转换 7µs）现在已经不在 decode 路径上了**——公开入口已经是 token-major 原生，`prep_inputs` 实测只有 0.36µs，`--check split` 的 `host_only()` 合成了一条已经不存在的路径，这两个数字应该撤回或重新核实，不要再当作还成立的待办。
+**2026-11-02 更新（RT-01，真机阶段级计时，不是推断）**：按单独的 stage 包装器（校准过包装本身的开销，1.96µs，没有把测量成本算进结论）测出 ~47µs 的真实分布——①原来把 `aclCreateTensor`/destroy 与 `GetWorkspaceSize` 合并估成一项“约 25µs”，实测前者 18.0µs（38.8%）、后者只有 1.88µs（4.1%），照字面修会修错那一半；原来没提到的 `torch.npu.current_stream()` 占 7.65µs（16.5%），是第二大单项。②③要求的 kernel 改动（让 decode 吃 token-major、省掉 host 布局转换）**确实已经做完**——公开入口是 token-major 原生。
+**但不能据此说这条 gap 已经关掉，RT-01 自己纠正过这一点**：`prep_inputs` 测到的 0.36µs 是三个 raw 开关（`use_qk_l2norm_in_kernel`/`use_gate_in_kernel`/`use_beta_sigmoid_in_kernel`）**全关**时的提前返回路径，测的是校验不是布局；而 `ascend_fla/layers/kda.py:323-325` 的真实层把这三个开关**全开**，那时 l2norm/门控/sigmoid 的工作照样要做，**只是从 host torch 算术搬进了自编译 kernel**（`KdaPrepDecodeGate*`/`KdaPrepDecodeNorm*`×2/`KdaPrepDecodeBeta*`）——这意味着真实的一次 decode 调用**发射五个算子，不是一个**，桥的固定成本每次发射都要付一遍。RT-01 测的 ~2.0x 提速是**每次发射**的相对值（五个算子的回执都确认 `op_reuse_active: true`），这个结论对五个算子都成立；但 21.5µs 这个**绝对数只是单发射路径**的，真实五发射路径的墙钟 RT-01 没有测（五个 prep 算子张量数比 decode 少，`create` 随张量数走，所以单次桥成本更低——真实总成本界于 1~5 倍之间，具体多少要测才知道，不能猜）。**结论：②③ 作为“要不要让 kernel 吃 token-major”这件事已经做完，但 `decode-call-overhead` 这条 gap 整体没有关——host 固定成本没有消失，只是从“~15µs host 算术”变成了“×5 次算子发射、每次都付一遍桥成本”，而且这部分现在连测都还没测过。**
 - **影响** 48 层模型按 55µs/层算是 **2.6ms/token**，不可接受（decode 一步的预算是几十 µs 量级）。所以 decode 算子虽然正确，但还不能用；这是 fused-recurrent-missing 接层之前必须先解的。
 - **建议** 按占比从大到小：
 ① **桥侧（约 25µs）**：decode 期间形状固定，`aclCreateTensor` 的描述符与 workspace 查询可以按 (算子, 形状签名) 缓存复用，每步只换 data_ptr。要先 profile 确认 25µs 花在哪一段 —— **别再先推断后看数据**。
@@ -348,7 +349,8 @@ PM 在权威 workspace 上独立跑了 `benchmarks/diag_c1_multihead.py`，**上
 ③ **输出（约 7µs）**：同理，让 kernel 直接写 token-major。
 ④ 设备侧 4.8µs/token 先不动 —— 它已经是最小的一项。
 
-**2026-11-02 更新（RT-01）**：①已经落地（见下）；②③按上面的实测已经不适用（公开路径已是 token-major 原生），从待办里撤掉，不要再派给 kernel 修复队列。
+**2026-11-02 更新（RT-01，第一次）**：①已经落地（见下）；②③要求的 ABI 改动（kernel 直接吃 token-major）已经做完，不用再派给 kernel 修复队列。
+**2026-11-02 更新（RT-01，第二次自纠）**：但不能据此认为这条 gap 整体关了。`prep_inputs` 0.36µs 是三个开关全关时的提前返回路径；真实层（`layers/kda.py:323-325`）三个开关全开，l2norm/门控/sigmoid 的算术没有消失，只是从 host torch 搬进了四个额外的自编译 kernel 发射（`KdaPrepDecodeGate*`/`KdaPrepDecodeNorm*`×2/`KdaPrepDecodeBeta*`），每个都要单独付一遍①刚压下去的桥成本——真实 decode 一步现在是 5 次发射，不是 1 次。①的 ≈2.0x 对每次发射都成立，但 5 发射路径的总墙钟 RT-01 没测（受张量数影响，单发射成本可能更低，总成本界于 1~5 倍之间）。**下一个任务的第一件事应该是测这个真实 5 发射路径的墙钟**，不要假设已知。
 
 #### `ascriptor-gm-transfer-two-slice-row-gap` — 【P0·静默错误·ascriptor 库缺陷】gm_transfer 的双切片分支漏算夹在中间的标量索引维，行间距算成 0
 
