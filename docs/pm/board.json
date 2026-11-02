@@ -6885,7 +6885,7 @@
       "wave": "W0",
       "soc": "a5",
       "priority": "P1",
-      "status": "assigned",
+      "status": "done",
       "model": [],
       "kernel": [
         "kda_prep"
@@ -6924,9 +6924,27 @@
         {
           "at": "2026-11-02T00:00",
           "summary": "PM 直接调度派发（用户指示，不等外部 APPLY）。"
+        },
+        {
+          "at": "2026-11-02T03:46",
+          "summary": "PM 独立复核真机证据（backward_budgets.json SHA-256 本地直接核实与 BF-09-P1 记录逐字相同；(C,HV) 笛卡尔边界网格摘要在 host 238 原始 pipe.json 中核实一致；gen_matrix.py --check 与 pytest 本地复跑全过）后按 D-PM-33 自行合入。PR #160 → 19161af6（squash，2026-11-02T03:46:50Z）。assigned → done。"
         }
       ],
-      "result": null
+      "result": {
+        "commits": [
+          "19161af6"
+        ],
+        "merged_commit": "19161af6b62cf27211837cbb423e660908d733eb",
+        "merged_at": "2026-11-02T03:46:50Z",
+        "pr": 160,
+        "head_sha_reviewed_and_merged": "df92428f776e10de415c75ffd18bceb6d3d1095d",
+        "summary": "落地 BF-09-P1 诊断出的 kda_prep block_dim 放宽：runtime.py 不再手抄 _BLOCK_DIMS，改读 platform.py 导出的 supported_block_dim 并集（两个 namespace），声明域变成 (1,2,3,4,8,16,28)。纯读取，没有写 platform.py/autograd.py，与 A2-15 无写集冲突（已核实 git diff 不触及这两个文件）。真机 A/B/A 同卡三明治：反向 bd28 对 bd4 6.530x（保守取值），前向 5.859x；85% 线 + AGENTS.md §6 新配套约束都满足（bd28 同时是测到的最快配置）；复现了 BF-09-P1 的占用率盲区（gate 的 aiv_vec_ratio 在 bd4/bd28 下恒为 0.996，设备时间差 6.83x）。三个独立维度逐位验证：7 个 block_dim × 6 个梯度单一哈希；base/candidate 树在 bd4 下输出逐位相同；(C,HV) 笛卡尔边界网格（C∈{1,2,3}×HV∈{1,2,4,8,32}，15 格×8 输出×7 block_dim=840 个哈希）折叠成同一摘要——这正是 BF-09-P1 明确留下未测的那一步。backward_budgets.json 字节不变。",
+        "review": "PM 读 diff（4 文件，全部在声明写集内）。本地直接验证：backward_budgets.json SHA-256（af053b4d…）与 BF-09-P1 记录逐字相同（文件在仓库内，不需要远程访问）；本地复跑 test_kda_prep_backward.py 全过；gen_matrix.py --check 通过。独立 SSH 复核（host 238）：q-main.txt 确认 A/B/A 三明治任务队列结构，grid-g-bd{1,2,3,16,28}/pipe.json 的 (C,HV) 笛卡尔网格摘要（8a5e7043…8037aa3e）在多个 block_dim 下一致，与报告逐字匹配。确认真实、非自述。无争议。按 D-PM-33 自行合入。",
+        "known_gaps_not_blocking": [
+          "**本任务留下的核心开放问题**：kda_prep 自己的声明域放宽了，但主 KDA 训练链（chunk.py/fused_recurrent.py 在调 prep 前已把 block_dim 限到 ≤4，autograd.py 原样转发）目前吃不到这个提速。两条路都要碰 A2-15 的活跃写集：①抬高 platform.py 的 a5 chunk 上限（不建议，牵连 kda_fwd/kda_bwd，无证据支持）；②给 prep 一个独立 block_dim（caller-visible ABI 决定，本任务证据支持但未实施）。已记入 gaps.json/ops.json，留给用户决定。",
+          "9 处 verify_*_native.py 驱动脚本里的 choices=(1,2,3,4) argparse 字面量故意没动——核实过它们对应的是真实公开链路（上限确实是 4），不是同类缺陷。"
+        ]
+      }
     }
   ],
   "label_github_login": "ascend-fla-pm-bot",
