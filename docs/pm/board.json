@@ -6778,6 +6778,155 @@
           "BF-09 原有的训练步墙钟数字（428.86→223.06ms）未重测——本次的 7.047x/5.986x 只是 kda_prep 反向/前向链本身，不能读成训练步提速。"
         ]
       }
+    },
+    {
+      "id": "GDN-P2",
+      "title": "GDN 前向：落地 GDN-P1 已测到但未提交的额外 1.58x（scores/wy 静态分块）",
+      "wave": "W0",
+      "soc": "a5",
+      "priority": "P1",
+      "status": "assigned",
+      "model": [],
+      "kernel": [
+        "gdn_fwd"
+      ],
+      "dtype": [
+        "fp32",
+        "bf16"
+      ],
+      "deps": [],
+      "write_set": [
+        "kernels/projects/a5/gdn_chunk_fwd_bf16/**",
+        "ascend_fla/ops/gdn_chunk_fwd.py",
+        "tests/test_gdn_chunk_fwd_bf16.py",
+        "tests/test_gdn_chunk_fwd.py",
+        "docs/research/gdn_perf_fwd_p2.md"
+      ],
+      "needs": {
+        "npu": true,
+        "ascriptor": true,
+        "fla": true
+      },
+      "spec": "docs/pm/tasks/GDN-P2.md",
+      "issue": null,
+      "pr": null,
+      "assignee": "limjiunnbin",
+      "assignee_caps": {
+        "agent": "PM 直接调度（用户 2026-11-02 直接批准：落地已测到但卡在写集边界的性能收益，公开签名若需改动须显式 highlight）",
+        "session": "pm-dispatched-worktree-subagent-gdn-p2",
+        "socs": "a5"
+      },
+      "branch": "task/GDN-P2",
+      "timebox_h": 24,
+      "origin": {
+        "kind": "user",
+        "note": "用户直接指示（2026-11-02）：如果落地性能收益需要改公开调度层签名，批准改动，但须在 PR/board 显式标出（\"3. 如果需要更改pro语法，改了highlight\"）。GDN-P1 已测到但卡在 BF16 写集边界未提交的 1.58x，本任务落地。"
+      },
+      "reports": [
+        {
+          "at": "2026-11-02T00:00",
+          "summary": "PM 直接调度派发（用户指示，不等外部 APPLY）。"
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "KDA-P2",
+      "title": "KDA decode：落地 KDA-P1 已设计但未提交的 T=1 双缓冲修法（~2.4x）",
+      "wave": "W0",
+      "soc": "a5",
+      "priority": "P1",
+      "status": "assigned",
+      "model": [],
+      "kernel": [
+        "kda_fused_recurrent"
+      ],
+      "dtype": [
+        "fp32",
+        "bf16"
+      ],
+      "deps": [],
+      "write_set": [
+        "kernels/projects/a5/kda_fused_recurrent_bf16/**",
+        "tests/test_kda_decode_bf16.py",
+        "docs/research/kda_decode_perf.md"
+      ],
+      "needs": {
+        "npu": true,
+        "ascriptor": true,
+        "fla": true
+      },
+      "spec": "docs/pm/tasks/KDA-P2.md",
+      "issue": null,
+      "pr": null,
+      "assignee": "limjiunnbin",
+      "assignee_caps": {
+        "agent": "PM 直接调度（用户 2026-11-02 直接批准：落地已测到但卡在写集边界的性能收益，公开签名若需改动须显式 highlight）",
+        "session": "pm-dispatched-worktree-subagent-kda-p2",
+        "socs": "a5"
+      },
+      "branch": "task/KDA-P2",
+      "timebox_h": 24,
+      "origin": {
+        "kind": "user",
+        "note": "用户直接指示（2026-11-02）：落地已测到的性能收益。本任务刻意不碰 ascend_fla/ops/kda/fused_recurrent.py（A2-15 活跃写集），与 GDN-P2 不同——如果发现必须碰先问用户，不预先批准扩写集到 A2-15 范围。"
+      },
+      "reports": [
+        {
+          "at": "2026-11-02T00:00",
+          "summary": "PM 直接调度派发（用户指示，不等外部 APPLY）。"
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": "BF-09-P2",
+      "title": "kda_prep：落地 BF-09-P1 已测到但未提交的 block_dim 放宽（7.047x/5.986x）",
+      "wave": "W0",
+      "soc": "a5",
+      "priority": "P1",
+      "status": "assigned",
+      "model": [],
+      "kernel": [
+        "kda_prep"
+      ],
+      "dtype": [
+        "fp32",
+        "bf16"
+      ],
+      "deps": [],
+      "write_set": [
+        "kernels/projects/a5/kda_prep/**",
+        "tests/test_kda_prep_backward.py",
+        "docs/research/kda_prep_backward_p2.md"
+      ],
+      "needs": {
+        "npu": true,
+        "ascriptor": true,
+        "fla": true
+      },
+      "spec": "docs/pm/tasks/BF-09-P2.md",
+      "issue": null,
+      "pr": null,
+      "assignee": "limjiunnbin",
+      "assignee_caps": {
+        "agent": "PM 直接调度（用户 2026-11-02 直接批准：落地已测到但卡在写集边界的性能收益，公开签名若需改动须显式 highlight）",
+        "session": "pm-dispatched-worktree-subagent-bf-09-p2",
+        "socs": "a5"
+      },
+      "branch": "task/BF-09-P2",
+      "timebox_h": 24,
+      "origin": {
+        "kind": "user",
+        "note": "用户直接指示（2026-11-02）：落地已测到的性能收益。改动按 BF-09-P1 的结论只需读 platform.py 的导出值，不需要写 platform.py/autograd.py（A2-15 写集），刻意不预批准扩写集到那两个文件。"
+      },
+      "reports": [
+        {
+          "at": "2026-11-02T00:00",
+          "summary": "PM 直接调度派发（用户指示，不等外部 APPLY）。"
+        }
+      ],
+      "result": null
     }
   ],
   "label_github_login": "ascend-fla-pm-bot",
