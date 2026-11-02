@@ -6785,7 +6785,7 @@
       "wave": "W0",
       "soc": "a5",
       "priority": "P1",
-      "status": "assigned",
+      "status": "done",
       "model": [],
       "kernel": [
         "gdn_fwd"
@@ -6826,9 +6826,28 @@
         {
           "at": "2026-11-02T00:00",
           "summary": "PM 直接调度派发（用户指示，不等外部 APPLY）。"
+        },
+        {
+          "at": "2026-11-02T04:06",
+          "summary": "PM 独立复核真机证据（ascend_fla/ops/gdn_chunk_fwd.py 的 SHA-256 本地核实未变；提交进仓的 evidence JSON 里 device_total_us、output SHA-256、0/56 不匹配计数、双 oracle 数字逐位与报告一致；本地复跑测试与 gen_matrix.py --check 全过）后按 D-PM-33 自行合入。PR #161 → 2b1390bd（squash，2026-11-02T04:06:48Z）。assigned → done。公开签名未改动（预批准但验证下来不需要）。"
         }
       ],
-      "result": null
+      "result": {
+        "commits": [
+          "2b1390bd"
+        ],
+        "merged_commit": "2b1390bdad8a517fd177d4dd31ffffe113647a1e",
+        "merged_at": "2026-11-02T04:06:48Z",
+        "pr": 161,
+        "head_sha_reviewed_and_merged": "0c6537077b348932e549b6142bc777872103b33e",
+        "summary": "落地 GDN-P1 测到但卡在 BF16 共用写集边界未提交的 scores/wy 静态分块。ascend_fla/ops/gdn_chunk_fwd.py 全程未改——用户预批准的签名改动验证下来不需要（SHA-256 逐字不变，编译后 7 个前向入口的 scalar_names 不变）。GDN-P1 的预测（1.838x/3.444x T1024，1.841x/3.453x T4096）在当前 main 上重新真机测过，FP32/BF16 两条路径独立确认，最大偏差 0.25%。56 行（28 契约 case×2 dtype）×2 份 build，public 输出与 13 个 per-stage checkpoint 0/56 不匹配；FP32 哈希与 GDN-P1 发布的逐字相同。CCE 发射 diff 只命中 scores/wy 各 3/7 生成文件，其余逐字节相同。占用率在两个改动 stage 上都下降却更快（第四个独立实例的盲区反例）；真机同卡三明治：改动后比改动前最佳配置快 1.32x(FP32)/1.41x(BF16) host-visible、1.46x 设备侧，满足 AGENTS.md §6 新配套约束。",
+        "review": "PM 读 diff（5 文件，全部在声明写集内）。本地直接验证：ascend_fla/ops/gdn_chunk_fwd.py 的 SHA-256（e8a7a2a4…）逐字与报告一致；提交进仓的 evidence JSON（kernels/projects/a5/gdn_chunk_fwd_bf16/evidence/gdnp2-blocked-triangle.json，哈希 fdf2f883…本地核实）内的 device_total_us（T1024 base 39107.901）、output SHA-256（cd985f2170bf2745…与 GDN-P1 发布值逐字相同）、case_sweep 的 0/56 不匹配计数、双 oracle 数字（float32 o relative_l2 1.475325e-06 等）全部与报告逐位匹配；本地复跑 test_gdn_chunk_fwd{,_bf16}.py 全过；gen_matrix.py --check 通过。确认真实、非自述。无争议。按 D-PM-33 自行合入。",
+        "known_gaps_not_blocking": [
+          "gdn_chunk_fwd/kernels/stages.py（legacy，不在公开路径）与四个 gdn2_*/pgdn_* 副本仍是未分块的扁平三角——PGDN 已修过（PK-08），gdn2_* 属于 reserved_paths 没碰；移植是独立决定，未实施。",
+          "scan 现在是 bd28 下最大的 stage（41.70%），结构上已到顶（按 B*HV=32 切分，GetVecNum()==32 在 bd16 就饱和）——真实的序列递归问题，不是可去掉的守卫，下一轮 GDN 前向优化应该去这里。",
+          "合并 KDA-P1 的 PR #151 时两次因合入冲突解决而尝试 commit 被 harness 拦（不是 KDA-P1 本身），这次 merge/commit 顺利通过——同一类操作，结果不一致，记录在案，不影响本次合入的正确性。"
+        ]
+      }
     },
     {
       "id": "KDA-P2",
