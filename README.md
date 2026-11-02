@@ -26,8 +26,8 @@ fla 系列线性注意力算子在昇腾 NPU 上的高效实现库。后端用
 
 | 算子族 | id | 归属 | kernel 数 | 任务进度 |
 |---|---|---|---|---|
-| KDA（Kimi Delta Attention） | `kda` | 可申领 | 7 | 16/27 |
-| GDN（Gated DeltaNet） | `gated_delta_rule` | 可申领 | 4 | 10/12 |
+| KDA（Kimi Delta Attention） | `kda` | 可申领 | 7 | 17/27 |
+| GDN（Gated DeltaNet） | `gated_delta_rule` | 可申领 | 4 | 11/12 |
 | DeltaNet | `delta_rule` | 可申领 | 3 | 2/2 |
 | GDN-2（Gated DeltaNet 2） | `gdn2` | 仓主轨道 | 6 | 4/5 |
 | 整网融合算子（模块 / 层级） | `fusion` | 可申领 | 4 | 1/4 |
@@ -46,7 +46,7 @@ fla 系列线性注意力算子在昇腾 NPU 上的高效实现库。后端用
 
 ### 展开看细节（算子族 → kernel → 任务）
 
-<details><summary><b>KDA（Kimi Delta Attention） —— 7 个 kernel，16/27 完成</b></summary>
+<details><summary><b>KDA（Kimi Delta Attention） —— 7 个 kernel，17/27 完成</b></summary>
 
 _首个目标算子族，Kimi-Linear 用它_
 
@@ -58,7 +58,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | `kda_fwd` | 上游单元 | ✅ 原生 · A5 真机 | — | 5/9 passed | _上游 ascriptor 单元，本仓用 kda_fwd_stable 取代_ |
 | `kda_bwd` | 上游单元 | ✅ 原生 · A5 真机 | — | 4/9 passed，1 项 gap | _上游 ascriptor 单元，本仓用 kda_bwd_stable 取代_ |
 | `kda_layout` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | — | _本仓自写的搬运 / 转换单元（FMT-02，已合入）：token-major ↔ head/chunk-major 布局、BF16 / FP32 转换与缺省 state / dht 零填充，六个自编译 vector kernel（≤4096 元素 tile 的五维 NDDMA）；只在 CANN 9.1.0-beta.1 的 A5 环境验证，前向比原 host 路径慢 1.67–2.32×；存量 host 算术（_scan_states 等）仍在，见 D-PM-42_ |
-| `kda_prep` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | 4/5 | [#106](https://github.com/ddddwee1/ascend_fla_dev/issues/106) BF-07 |
+| `kda_prep` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | 5/5 | [#106](https://github.com/ddddwee1/ascend_fla_dev/issues/106) BF-07 |
 
 <details><summary>kda_fwd_stable —— 7/12 完成，起点 A2-04、FMT-02、A2-03、A5K-01、KDA-P1、A5-04</summary>
 
@@ -108,7 +108,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | A5-02 | [#48](https://github.com/ddddwee1/ascend_fla_dev/issues/48) | `a5` | fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5-03 | [#49](https://github.com/ddddwee1/ascend_fla_dev/issues/49) | `a5` | fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ 起点 |
-| KDA-P2 | — | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
+| KDA-P2 | [#158](https://github.com/ddddwee1/ascend_fla_dev/issues/158) | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
 | A2-14 | [#41](https://github.com/ddddwee1/ascend_fla_dev/issues/41) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-15 | [#42](https://github.com/ddddwee1/ascend_fla_dev/issues/42) | `a2` | bf16、fp32 | 🔵 assigned |  |
 | A2-16 | [#43](https://github.com/ddddwee1/ascend_fla_dev/issues/43) | `a2` | bf16、fp32 | 🔒 gated (用户已放行（D-PM-43），待前置任务与规格) |  |
@@ -116,13 +116,13 @@ _首个目标算子族，Kimi-Linear 用它_
 
 </details>
 
-<details><summary>kda_prep —— 4/5 完成，起点 BF-07、BF-09-P1、BF-09-P2</summary>
+<details><summary>kda_prep —— 5/5 完成，起点 BF-07、BF-09-P1、BF-09-P2</summary>
 
 | 任务 | issue | SoC | dtype | 状态 | 说明 |
 |---|---|---|---|---|---|
 | BF-07 | [#106](https://github.com/ddddwee1/ascend_fla_dev/issues/106) | `a5` | bf16 | ✅ done | ★ 起点 |
 | BF-09-P1 | [#155](https://github.com/ddddwee1/ascend_fla_dev/issues/155) | `a5` | bf16、fp32 | ✅ done | ★ 起点 |
-| BF-09-P2 | — | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
+| BF-09-P2 | [#159](https://github.com/ddddwee1/ascend_fla_dev/issues/159) | `a5` | fp32、bf16 | ✅ done | ★ 起点 |
 | BF-08 | [#117](https://github.com/ddddwee1/ascend_fla_dev/issues/117) | `a5` | bf16 | ✅ done |  |
 | BF-09 | [#125](https://github.com/ddddwee1/ascend_fla_dev/issues/125) | `a5` | bf16、fp32 | ✅ done |  |
 
@@ -130,25 +130,25 @@ _首个目标算子族，Kimi-Linear 用它_
 
 </details>
 
-<details><summary><b>GDN（Gated DeltaNet） —— 4 个 kernel，10/12 完成</b></summary>
+<details><summary><b>GDN（Gated DeltaNet） —— 4 个 kernel，11/12 完成</b></summary>
 
 _Qwen3-Next 用它，六项 ABI 缺口待补（第四期，与本条无关）。**GDN/PGDN 例外线**（D-PM-20/22）：GDA-01（非 GQA 前向）与 GDA-02（GQA/GVA 分组）均已合入，PK-03（PGDN 前向）已解锁，排期继续走 backward → decode → 性能_
 
 | kernel | 归属 | BF16 | FP32 | 进度 | 下一步 |
 |---|---|---|---|---|---|
-| `gdn_fwd` | 可申领 | ✅ 原生 · A5 真机 | — | 7/9 | [#35](https://github.com/ddddwee1/ascend_fla_dev/issues/35) A2-07 |
+| `gdn_fwd` | 可申领 | ✅ 原生 · A5 真机 | — | 8/9 | [#35](https://github.com/ddddwee1/ascend_fla_dev/issues/35) A2-07 |
 | `gdn_bwd` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | 6/7 | [#35](https://github.com/ddddwee1/ascend_fla_dev/issues/35) A2-07 |
 | `gdn_fused_recurrent` | 可申领 | — | — | 2/3 | [#150](https://github.com/ddddwee1/ascend_fla_dev/issues/150) GDN-P1 |
 | `gdn_chunk_fwd_a5` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | — | _窄范围例外（D-PM-20/22）：非 GQA 前向 + GQA/GVA 分组均已合入（GDA-01/02）；BF16 原生 + 分组由 kernel 内 head 索引完成、FP32 公共入口也改走新单元（输出逐字节不变）见 BF-01，已合入_ |
 
-<details><summary>gdn_fwd —— 7/9 完成，起点 A2-07、GDN-P1、GDN-P2、GDA-01</summary>
+<details><summary>gdn_fwd —— 8/9 完成，起点 A2-07、GDN-P1、GDN-P2、GDA-01</summary>
 
 | 任务 | issue | SoC | dtype | 状态 | 说明 |
 |---|---|---|---|---|---|
 | A2-07 | [#35](https://github.com/ddddwee1/ascend_fla_dev/issues/35) | `a2` | bf16、fp32 | ✅ done | ★ 起点 |
 | GDA-01 | [#73](https://github.com/ddddwee1/ascend_fla_dev/issues/73) | `a5` | bf16、fp32 | ✅ done | ★ 起点 |
 | GDN-P1 | [#150](https://github.com/ddddwee1/ascend_fla_dev/issues/150) | `a5` | fp32 | ✅ done | ★ 起点 |
-| GDN-P2 | — | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
+| GDN-P2 | [#157](https://github.com/ddddwee1/ascend_fla_dev/issues/157) | `a5` | fp32、bf16 | ✅ done | ★ 起点 |
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done |  |
 | GDA-02 | [#82](https://github.com/ddddwee1/ascend_fla_dev/issues/82) | `a5` | bf16、fp32 | ✅ done |  |
 | BF-01 | [#100](https://github.com/ddddwee1/ascend_fla_dev/issues/100) | `a5` | bf16 | ✅ done |  |

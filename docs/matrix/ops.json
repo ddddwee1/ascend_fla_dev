@@ -2109,6 +2109,80 @@
       "attribution_control": "单头/participant 时测到一个未预测的 1.23-1.30x 提速——这个场景没有调度可重叠。用一个保持相同 UB 偏移但单槽 state 的 pad 对照组排除了“UB 布局改变导致”这个假设，确认提速来自 state 资源的信用数，不是地址偏移；但没有继续断言 CANN get_buf 的具体阻塞语义（没验证过，如实记为归因不是机制，§6.5）。",
       "hf32": "cube_utilization 0.000（18 次采集），emission 里 0 次 matmul/mmad/l1_to_l0/Position::L0*——HF32 零暴露保持不变。",
       "pre_existing_unrelated_failure": "tests/test_pgdn_chunk_bwd.py::test_dense_clamp_still_has_ordinary_gradients_with_agreeing_references 在未改动的 main 上同样失败（三个参数化全部），已核实与本任务无关，未修（不在写集内）。PM 本地复核确认同样失败。"
+    },
+    "gdn_p2_pipe_utilization": {
+      "recorded_at": "2026-11-02",
+      "task": "GDN-P2",
+      "note": "落地 GDN-P1 已测到但卡在 BF16 共用写集边界未提交的 scores/wy 静态分块（1.84x/3.45x）。公开签名（ascend_fla/ops/gdn_chunk_fwd.py）未改动——验证过改动不需要动它（SHA-256 e8a7a2a4…逐字与改动前相同，编译后 scalar_names 对全部 7 个前向入口不变）。完整表格见 docs/research/gdn_perf_fwd_p2.md 与 kernels/projects/a5/gdn_chunk_fwd_bf16/evidence/gdnp2-blocked-triangle.json（已提交，可本地核实哈希）。",
+      "environment": "A5 / Ascend950PR V100，CANN 9.1.0，host 238 card 1，python 3.12.14 / torch 2.12.0+cu130 / torch_npu 2.12.0。",
+      "reverified_gdn_p1_numbers": {
+        "note": "GDN-P1 预测的 1.838x/3.444x（T1024）、1.841x/3.453x（T4096）在当前 main 上重新真机测过，FP32 最大偏差 0.25%，BF16（同一套 kernel 对象）独立确认。",
+        "fp32_t1024": {
+          "scores": 1.8426,
+          "wy": 3.4456,
+          "total": 1.5803
+        },
+        "fp32_t4096": {
+          "scores": 1.8431,
+          "wy": 3.458,
+          "total": 1.5822
+        },
+        "bf16_t1024": {
+          "scores": 1.8442,
+          "wy": 3.4427,
+          "total": 1.5857
+        },
+        "bf16_t4096": {
+          "scores": 1.8437,
+          "wy": 3.4546,
+          "total": 1.5861
+        }
+      },
+      "bitwise_verification": "56 行（28 个契约 case × 2 个 dtype）× 2 份 build，public 输出 SHA-256 0/56 不匹配，13 个 per-stage checkpoint 也 0/56 不匹配。FP32 的 o/final_state 哈希与 GDN-P1 发布的哈希逐字相同（cd985f2170bf2745…/2c540d8f6d156305…）。CCE 发射 diff：只有 scores（3/7 生成文件）与 wy（3/7）变化，两个 prepare、两个 output、scan 逐字节相同；其中 5 个 base 侧与 3 个 candidate 侧文件哈希与 GDN-P1 的表逐位相同。",
+      "companion_clause_check": {
+        "note": "占用率在两个改动的 stage 上都下降却更快（FP32 scores 0.977→0.957、wy 0.973→0.907；BF16 0.976→0.957、0.972→0.905）——第四个独立实例的占用率盲区反例。真机同卡三明治（profiler 关闭）：改动后 bd28 比改动前最佳配置（bd28）快 1.32x（FP32）/1.41x（BF16）host-visible、1.46x 设备侧；改动后非最优的 bd16 已经超过改动前最佳配置，结论不依赖“恰好共享最优点”。满足 AGENTS.md §6 新配套约束。"
+      },
+      "pipe_after_change_bd28": "scan 0.938/0.939、scores 0.939/0.945、output 0.853/0.854、wy 0.871/0.873（FP32/BF16），合计 96.1%/97.3% 设备时间达标；prepare（3.9%/2.7%）差 19.4 点，绝对值仅 48us，判定不值得优化。",
+      "hf32": "HF32 Eligible=NO、aic_mac_ratio 恒 0.0000，5 个 stage × 2 个 build × 2 个 dtype × 3 个 block_dim 全部确认；a5-fp32-cube-matmul-inherits-hf32 在 GDN 前向路径仍无可达点，不需要 set_hf32 守卫。",
+      "not_done": [
+        "gdn_chunk_fwd/kernels/stages.py（legacy，不在公开路径）与四个 gdn2_*/pgdn_* 副本仍是未分块的扁平三角——PGDN 已经修过（PK-08），gdn2_* 属于 reserved_paths 没碰；移植是独立决定。",
+        "scan 现在是最大的 stage（bd28 占 41.70%），结构上已经到顶（按 B*HV=32 切分，GetVecNum()==32 在 bd16 就饱和）——GDN-P1 已经从源码预测过这一点，下一轮优化应该去这里，是真实的序列递归问题，不是可去掉的守卫。"
+      ]
+    },
+    "bf09_p2_pipe_utilization": {
+      "recorded_at": "2026-11-02",
+      "task": "BF-09-P2",
+      "note": "落地 BF-09-P1 诊断出的 kda_prep block_dim 放宽——runtime.py 不再手抄 _BLOCK_DIMS，改读 platform.py 的 supported_block_dim 并集，声明域变成 (1,2,3,4,8,16,28)。真机 A/B/A 同卡三明治 + (C,HV) 笛卡尔边界网格验证，见 docs/research/kda_prep_backward_p2.md。",
+      "environment": "A5 / Ascend950PR_957b，CANN 9.1.0，host 238 card 5；36 个真机进程全部 rc=0。",
+      "sandwich_backward": {
+        "shape": "kimi_t4096，A(bd4)→阶梯(bd1/2/3/8/16)→B(bd28)→A'(bd4)→base-tree(bd4)，7 轮同步",
+        "median_ms": {
+          "1": 731.6624,
+          "2": 365.7503,
+          "3": 247.6419,
+          "4_a": 183.4216,
+          "8": 97.0938,
+          "16": 47.1707,
+          "28": 28.0874,
+          "4_b": 190.2184,
+          "base_tree_4": 189.9165
+        },
+        "speedup_bd28_vs_bd4": "6.530x（取窗口内最快的 bd4 读数 183.42ms，保守值；BF-09-P1 原测 7.047x，取的是不同卡/不同噪声窗口）",
+        "note": "bd4 两次读数相差 3.7%（183.42→190.22），判定为卡温漂移不是改动引入——晚些的 base-tree bd4（189.92）与候选 bd4（190.22）相差仅 0.16%，发射逐字节相同。"
+      },
+      "sandwich_forward": {
+        "speedup_bd28_vs_bd4": "5.859x（BF-09-P1 原测 5.986x）"
+      },
+      "pipe_at_bd28": {
+        "note": "三个重 kernel 覆盖 99.55% 设备时间都达标：gate 0.996、norm 0.9375、beta 0.917；未达标两个（gate_reduce 0.482、前向 beta helper 0.509）合计占比 0.45%，测过判定不值得优化。gate 的 aiv_vec_ratio 在 bd4/bd28 下恒为 0.996 而设备时间相差 6.83x——复现 BF-09-P1 的占用率盲区反例。"
+      },
+      "bitwise_verification": {
+        "block_dim_grid": "7 个 block_dim × 6 个梯度，真实形状 B1/T4096/H32/HV32，单一 SHA-256 跨全部 7 个 block_dim 相同；前向 4 个输出跨 bd4/8/16/28 相同。",
+        "base_vs_candidate_tree": "bd4 下梯度与前向输出逐位相同。",
+        "cartesian_boundary_grid": "C∈{1,2,3}×HV∈{1,2,4,8,32}，15 格×8 输出×7 block_dim 共 840 个哈希折叠成同一摘要 8a5e7043e11938c67126b622b77885f1213aa1e165be653202e36f108037aa3e（PM 已在原始 pipe.json 独立核实该摘要在 bd1/2/3/16/28 均一致）。"
+      },
+      "budgets_frozen": "backward_budgets.json SHA-256 af053b4d3987eb9baf8ff8636b57f421f1f6531bd57f2fe10e176e9dba306b31——与 BF-09-P1 记录的哈希逐字相同（PM 本地直接核实，文件在仓库内）。双 oracle 最差预算占用 0.3321，与 BF-09-P1 逐位一致（因为输出本身逐位相同）。",
+      "main_chain_reachability_open_decision": "kda_prep 自己的声明域放宽了，但 ops/kda/chunk.py、fused_recurrent.py 在调用 prep 之前已经把 block_dim 限到 ≤4（继承 kda_fwd/kda_bwd 的契约上限），autograd.py 原样转发主链的 block_dim——训练步目前吃不到这个提速。两条路都要动 A2-15 正在用的文件：① 抬高 platform.py 的 a5 chunk 上限（不建议，牵连 kda_fwd/kda_bwd，没有证据支持）；② 给 kda_prep 一个独立于主链的 block_dim 参数（caller-visible ABI 决定，BF-09-P2 的证据支持这条，但没有自己动手——写集冲突，留给用户决定）。"
     }
   }
 }

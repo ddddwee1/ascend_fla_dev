@@ -1,6 +1,8 @@
 """BF16 calibration, native graph ownership, public gates and fixed budgets."""
+import ast
 import importlib.util
 import os
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,6 +13,7 @@ from torch.utils._python_dispatch import TorchDispatchMode
 from ascend_fla.ops import gdn_chunk_fwd as api
 
 ROOT=Path(__file__).resolve().parents[1]/'kernels/projects/a5/gdn_chunk_fwd_bf16'
+STAGES=ROOT/'kernels/stages.py'
 
 
 def load(name,path):
@@ -117,3 +120,144 @@ def test_bf16_option_gates(monkeypatch,option,value,match):
     monkeypatch.setattr(api,'_native_pipeline',lambda:pytest.fail('invalid input dispatched'))
     with pytest.raises(ValueError,match=match):
         api.chunk_gdn(**inputs(),launcher='board',**{option:value})
+
+
+# --- GDN-P2: the blocked causal triangle in scores_vf / wy_vf -----------------
+# scores and wy are the SAME kernel objects for FP32 and BF16 (STAGES_F32 /
+# STAGES_BF16 in stages.py), so these guards cover both dtype paths at once.
+# They are reference-free and run without hardware: the blocked walk is only
+# bitwise neutral if it visits exactly the same (i, j) pairs in the same
+# per-row order as the flat walk it replaced, and that is decidable here.
+
+def _tile_constants():
+    source=STAGES.read_text()
+    out={}
+    for name in ('C','D','BLK'):
+        found=re.search(rf'^{name} = (\d+)$',source,re.M)
+        assert found,f'{name} missing from {STAGES}'
+        out[name]=int(found.group(1))
+    return out
+
+
+def _flat_scores_walk(c):
+    """The pre-GDN-P2 form: `for i in range(count)` / `for j in range(i + 1)`."""
+    score=[];lower=[]
+    for i in range(c):
+        for j in range(i+1):
+            score.append((i,j))
+            if j<i:lower.append((i,j))
+    return score,lower
+
+
+def _blocked_scores_walk(c,blk):
+    score=[];lower=[]
+    for ibase in range(0,c,blk):
+        for ii in range(blk):
+            for jbase in range(0,ibase,blk):
+                for jj in range(blk):
+                    score.append((ibase+ii,jbase+jj));lower.append((ibase+ii,jbase+jj))
+            for jj in range(blk):
+                if jj<=ii:
+                    score.append((ibase+ii,ibase+jj))
+                    if jj<ii:lower.append((ibase+ii,ibase+jj))
+    return score,lower
+
+
+def _flat_wy_walk(c):
+    """The pre-GDN-P2 form: `for i in range(0, count, 2)` / `for j in range(C): if j < i`."""
+    return [(i,tuple(j for j in range(c) if j<i)) for i in range(0,c,2)]
+
+
+def _blocked_wy_walk(c,blk):
+    rows=[]
+    for ibase in range(0,c,blk):
+        for ii in range(0,blk,2):
+            order=[jbase+jj for jbase in range(0,ibase,blk) for jj in range(blk)]
+            order+= [ibase+jj for jj in range(blk) if jj<ii]
+            rows.append((ibase+ii,tuple(order)))
+    return rows
+
+
+def test_blocked_triangle_constants_admit_the_blocking():
+    c=_tile_constants()
+    assert c['C']%c['BLK']==0,'BLK must tile C exactly or the diagonal block is wrong'
+    assert c['BLK']%2==0,'wy_vf pairs rows inside a block via range(0, BLK, 2)'
+
+
+def test_blocked_scores_walk_equals_the_flat_walk_exactly():
+    c=_tile_constants()
+    assert _blocked_scores_walk(c['C'],c['BLK'])==_flat_scores_walk(c['C'])
+
+
+def test_blocked_wy_walk_preserves_every_row_pair_and_its_j_order():
+    c=_tile_constants()
+    # Order matters here, unlike scores: ur/un/wr/wn accumulate across j.
+    assert _blocked_wy_walk(c['C'],c['BLK'])==_flat_wy_walk(c['C'])
+
+
+def test_blocked_walk_drops_guards_only_below_the_diagonal():
+    c=_tile_constants();blk=c['BLK']
+    unguarded=[(ibase+ii,jbase+jj)
+               for ibase in range(0,c['C'],blk) for ii in range(blk)
+               for jbase in range(0,ibase,blk) for jj in range(blk)]
+    assert unguarded,'the sub-diagonal blocks must carry work'
+    assert all(j<i for i,j in unguarded),'an unguarded pair violated causality'
+
+
+def _stage_loop_bounds(name):
+    """Per `for` loop in one @vf stage: (callee, args, enclosing unroll targets)."""
+    tree=ast.parse(STAGES.read_text())
+    functions={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}
+    assert name in functions,f'{name} missing from {STAGES}'
+    rows=[]
+    def walk(node,unrolled):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child,ast.For):
+                call=child.iter
+                callee=(call.func.id if isinstance(call,ast.Call)
+                        and isinstance(call.func,ast.Name) else None)
+                args=list(call.args) if isinstance(call,ast.Call) else []
+                rows.append((callee,args,set(unrolled)))
+                inner=set(unrolled)
+                if callee=='unroll' and isinstance(child.target,ast.Name):
+                    inner.add(child.target.id)
+                walk(child,inner)
+            else:
+                walk(child,unrolled)
+    walk(functions[name],set())
+    return rows
+
+
+@pytest.mark.parametrize('stage',['scores_vf','wy_vf'])
+def test_shared_triangle_stages_keep_every_trip_count_compile_time(stage):
+    """No loop bound may be derived from an enclosing VF induction variable.
+
+    This is the property the pre-existing wy_vf source comment was protecting:
+    on CANN 9.2 / 950PR a VF loop bounded directly by the enclosing VF induction
+    variable omitted the last contribution. The blocking keeps every trip count
+    constant; reintroducing a dependent bound would silently drop work, so guard
+    it statically rather than hope a shape case catches it.
+    """
+    allowed={'C','D','BLK'}
+    bounds=_stage_loop_bounds(stage)
+    assert bounds,f'{stage} has no loops'
+    assert any(callee=='unroll' for callee,_,_ in bounds),f'{stage} is not blocked'
+    for callee,args,unrolled in bounds:
+        assert callee in ('range','unroll'),f'{stage}: unexpected loop over {callee}'
+        for arg in args:
+            if isinstance(arg,ast.Constant) and isinstance(arg.value,int):
+                continue
+            if isinstance(arg,ast.Name) and arg.id in allowed:
+                continue
+            # An unroll induction variable is a real Python int at trace time.
+            if callee=='unroll' and isinstance(arg,ast.Name) and arg.id in unrolled:
+                continue
+            pytest.fail(f'{stage}: loop bound {ast.unparse(arg)} is not compile-time')
+
+
+@pytest.mark.parametrize('stage',['scores_vf','wy_vf'])
+def test_shared_triangle_stages_no_longer_take_a_row_count(stage):
+    tree=ast.parse(STAGES.read_text())
+    functions={n.name:n for n in tree.body if isinstance(n,ast.FunctionDef)}
+    names=[a.arg for a in functions[stage].args.args]
+    assert 'count' not in names,f'{stage} must walk the full C, not a dynamic count'
