@@ -6855,7 +6855,7 @@
       "wave": "W0",
       "soc": "a5",
       "priority": "P1",
-      "status": "assigned",
+      "status": "done",
       "model": [],
       "kernel": [
         "kda_fused_recurrent"
@@ -6894,9 +6894,29 @@
         {
           "at": "2026-11-02T00:00",
           "summary": "PM 直接调度派发（用户指示，不等外部 APPLY）。"
+        },
+        {
+          "at": "2026-11-02T04:45",
+          "summary": "PM 独立复核真机证据（host 238 原始 verify-{base,cand}-bd{1,4}.log 四份文件核实聚合摘要一致；本地跑 pipe.json 样本数字落在报告区间内；本地复现test_pgdn_chunk_bwd.py 的预存失败与本任务无关）后按 D-PM-33 自行合入。PR #162 → f0434c9a（squash，2026-11-02T04:45:28Z）。assigned → done。没有碰 A2-15 任何文件——改动完全在 kernel 内部。"
         }
       ],
-      "result": null
+      "result": {
+        "commits": [
+          "f0434c9a"
+        ],
+        "merged_commit": "f0434c9a8edfe8e71e4fe1676a0b46720dd62493",
+        "merged_at": "2026-11-02T04:45:28Z",
+        "pr": 162,
+        "head_sha_reviewed_and_merged": "7d6fffffcf9e74927c7099be3b63180ed721e8f4",
+        "summary": "落地 KDA-P1 设计但未提交的 decode state 双缓冲（Tensor→DBuff 两槽，按单核内单调 work 计数选槽）。真机扫了声明域内全部 block_dim、三个形状，9 组 base/cand配对全部变快（1.08x~1.75x），满足 AGENTS.md §6 新配套约束。decode_t1 最快格是bd16（不是 KDA-P1 假设的 bd4），85% 线差 38.9 点——这是配套约束的第三类独立反例：同一处改动同时产生一个过线配置和一个最快配置，是两个不同的配置。KDA-P1 的预测（~2.4x）偏乐观，实测 1.70x（bd4），机制已定位（MTE2/MTE3 忙时重叠后反而增长）。bitwise：o/final_state 跨两份 build、全部 block_dim、三个形状逐位相同；48 case 网格两次运行聚合摘要一致。单头/participant 的未预测提速用 pad 对照组排除了 UB 布局假设，归因到 state 资源信用数。",
+        "review": "PM 读 diff（4 文件，全部在声明写集内，没有碰 A2-15 的任何文件）。独立 SSH 复核（host 238）：grep 四份原始 verify-{base,cand}-bd{1,4}.log 确认聚合摘要（2d808ddc2dd09f14…）逐字一致；读取 dec-t1-{base,cand}-bd16/pipe.json 的device_kernel_us_sum（6.354/4.917）落在报告区间内，比值 1.292x 落在报告的1.23-1.30x 范围。本地复核 test_pgdn_chunk_bwd.py 的失败在未改动的 main 上同样出现，确认与本任务无关。确认真实、非自述。无争议。按 D-PM-33 自行合入。",
+        "known_gaps_not_blocking": [
+          "**方法论新发现**：85% 线的第三类独立反例——同一处改动的\"最快配置\"与\"过线配置\"是两个不同的配置，decode_t1 的最快格（bd16）比过线格（bd1）快 7.3 倍。已转达用户。",
+          "**新记的 P2 gap**（kda-decode-onchip-state-across-steps）：decode_t1 的85% 线差额是结构性的（T=1 每步固定搬 64KiB 进+64KiB 出），双缓冲已经到头，要跨这条线需要让 state 跨步常驻 on-chip——这会碰 A2-15 的写集，是新的 ABI决定，留给用户排期。",
+          "**decode-call-overhead 从 P1 提到 P0**：设备侧被压到 4.86-4.98us 后，host固定成本（约 48us）现在占 decode 总延迟约 91%，不再是同量级。",
+          "test_pgdn_chunk_bwd.py 的一个预存失败（与本任务无关，main 上同样失败）记录在案，未修（不在写集内）。"
+        ]
+      }
     },
     {
       "id": "BF-09-P2",
