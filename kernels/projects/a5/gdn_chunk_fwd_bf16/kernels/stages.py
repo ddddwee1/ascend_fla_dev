@@ -12,6 +12,7 @@ from ascriptor.a5 import *
 D = 128
 C = 64
 SCALE = 1.0 / 11.313708498984761
+BLK = 8
 
 
 @vf()
@@ -158,7 +159,7 @@ def gdn_bf01_prepare_bf16(
 
 @vf()
 def scores_vf(q: Tensor, k: Tensor, g: Tensor, b: Tensor, lower: Tensor,
-              score: Tensor, count: Var):
+              score: Tensor):
     qr = RegList(DT.float, 2)
     kr = RegList(DT.float, 2)
     gi = RegList(DT.float, 2)
@@ -171,23 +172,49 @@ def scores_vf(q: Tensor, k: Tensor, g: Tensor, b: Tensor, lower: Tensor,
     for i in range(C):
         lower[i:i+1, 0:C] <<= z
         score[i:i+1, 0:C] <<= z
-    for i in range(count):
-        qr <<= q[i:i+1, 0:D]
-        gi <<= g[i:i+1, 0:D]
-        br <<= b[i:i+1, 0:D]
-        for j in range(i + 1):
-            kr <<= k[j:j+1, 0:D]
-            gj <<= g[j:j+1, 0:D]
-            gj <<= gi - gj
-            gj <<= gj.exp()
-            kr <<= kr * gj
-            tmp <<= qr * kr
-            dot <<= tmp.cadd()
-            score[i:i+1, j:j+1] <<= dot.single_value()
-            if j < i:
-                tmp <<= br * kr
-                dot <<= tmp.cadd()
-                lower[i:i+1, j:j+1] <<= dot.single_value()
+    # The causal triangle is walked as BLK x BLK blocks instead of as a row loop
+    # bounded by the enclosing induction variable. A sub-diagonal block is
+    # entirely causal (its largest column ibase-1 is below its smallest row
+    # ibase), so it carries no guard and stores `lower` unconditionally, which is
+    # what the flat `j < i` guard evaluated to there. Only the diagonal block
+    # keeps guards, and there they compare the two VF induction variables, never
+    # a dynamic bound derived from the enclosing one. The row count is the full
+    # C: the public entry rejects T that is not a multiple of 64, so the former
+    # `count` was always exactly C. Each (i, j) evaluates the same expression and
+    # stores to its own address with no accumulation across j, so every stored
+    # value is bitwise unchanged and the store order is irrelevant.
+    for ibase in unroll(0, C, BLK):
+        for ii in range(BLK):
+            qr <<= q[ibase+ii:ibase+ii+1, 0:D]
+            gi <<= g[ibase+ii:ibase+ii+1, 0:D]
+            br <<= b[ibase+ii:ibase+ii+1, 0:D]
+            for jbase in unroll(0, ibase, BLK):
+                for jj in range(BLK):
+                    kr <<= k[jbase+jj:jbase+jj+1, 0:D]
+                    gj <<= g[jbase+jj:jbase+jj+1, 0:D]
+                    gj <<= gi - gj
+                    gj <<= gj.exp()
+                    kr <<= kr * gj
+                    tmp <<= qr * kr
+                    dot <<= tmp.cadd()
+                    score[ibase+ii:ibase+ii+1, jbase+jj:jbase+jj+1] <<= dot.single_value()
+                    tmp <<= br * kr
+                    dot <<= tmp.cadd()
+                    lower[ibase+ii:ibase+ii+1, jbase+jj:jbase+jj+1] <<= dot.single_value()
+            for jj in range(BLK):
+                if jj <= ii:
+                    kr <<= k[ibase+jj:ibase+jj+1, 0:D]
+                    gj <<= g[ibase+jj:ibase+jj+1, 0:D]
+                    gj <<= gi - gj
+                    gj <<= gj.exp()
+                    kr <<= kr * gj
+                    tmp <<= qr * kr
+                    dot <<= tmp.cadd()
+                    score[ibase+ii:ibase+ii+1, ibase+jj:ibase+jj+1] <<= dot.single_value()
+                    if jj < ii:
+                        tmp <<= br * kr
+                        dot <<= tmp.cadd()
+                        lower[ibase+ii:ibase+ii+1, ibase+jj:ibase+jj+1] <<= dot.single_value()
     vf_barrier(VfPipe.STORE, VfPipe.LOAD)
 
 
@@ -212,12 +239,11 @@ def gdn_bf01_scores(
             hh = Var(item % H)
             cc = Var((item // H) % N)
             bb = Var(item // (N * H))
-            count = Var(Min(C, T - cc * C))
             qu[:, :] <<= qn[bb, cc, hh, :, :]
             ku[:, :] <<= kn[bb, cc, hh, :, :]
             gu[:, :] <<= gc[bb, cc, hh, :, :]
             bu[:, :] <<= bk[bb, cc, hh, :, :]
-            scores_vf(qu, ku, gu, bu, lu, au, count)
+            scores_vf(qu, ku, gu, bu, lu, au)
             lower[bb, cc, hh, :, :] <<= lu[:, :]
             score[bb, cc, hh, :, :] <<= au[:, :]
     return lower, score
@@ -225,7 +251,7 @@ def gdn_bf01_scores(
 
 @vf()
 def wy_vf(lower: Tensor, g: Tensor, b: Tensor, v: Tensor,
-          u: Tensor, wy: Tensor, count: Var):
+          u: Tensor, wy: Tensor):
     ur = RegList(DT.float, 2)
     wr = RegList(DT.float, 2)
     un = RegList(DT.float, 2)
@@ -241,50 +267,75 @@ def wy_vf(lower: Tensor, g: Tensor, b: Tensor, v: Tensor,
         u[i:i+1, 0:D] <<= zero
         wy[i:i+1, 0:D] <<= zero
     vf_barrier(VfPipe.STORE, VfPipe.LOAD)
-    # Two rows share every earlier U/W load. Even i keeps i+1 inside C;
-    # an odd-count partner is initialized zero padding in b/v/lower.
-    for i in range(0, count, 2):
-        ur <<= v[i:i+1, 0:D]
-        wr <<= b[i:i+1, 0:D]
-        decay <<= g[i:i+1, 0:D]
-        decay <<= decay.exp()
-        wr <<= wr * decay
-        un <<= v[i+1:i+2, 0:D]
-        wn <<= b[i+1:i+2, 0:D]
-        decay <<= g[i+1:i+2, 0:D]
-        decay <<= decay.exp()
-        wn <<= wn * decay
-        # CANN 9.2 / 950PR native control: a VF loop bounded directly by
-        # the enclosing VF induction variable omitted the last contribution.
-        # A constant trip count with an explicit guard preserves the complete
-        # ordered solve. Stronger barriers and native float loads did not fix
-        # the dependent-bound form; this is a scoped source workaround.
-        for j in range(C):
-            if j < i:
-                weight <<= lower[i:i+1, j:j+1].single()
-                next_weight <<= lower[i+1:i+2, j:j+1].single()
-                prev <<= u[j:j+1, 0:D]
-                tmp <<= prev * weight
-                ur <<= ur - tmp
-                tmp <<= prev * next_weight
-                un <<= un - tmp
-                prev <<= wy[j:j+1, 0:D]
-                tmp <<= prev * weight
-                wr <<= wr - tmp
-                tmp <<= prev * next_weight
-                wn <<= wn - tmp
-        # The last contribution of row i+1 uses completed FP32 row i.
-        # All per-row products/subtractions retain their original order.
-        next_weight <<= lower[i+1:i+2, i:i+1].single()
-        tmp <<= ur * next_weight
-        un <<= un - tmp
-        tmp <<= wr * next_weight
-        wn <<= wn - tmp
-        u[i:i+1, 0:D] <<= ur
-        wy[i:i+1, 0:D] <<= wr
-        u[i+1:i+2, 0:D] <<= un
-        wy[i+1:i+2, 0:D] <<= wn
-        vf_barrier(VfPipe.STORE, VfPipe.LOAD)
+    # Two rows share every earlier U/W load. Even i keeps i+1 inside C.
+    # The row count is the full C: the public entry rejects T that is not a
+    # multiple of 64, so the former `count` was always exactly C.
+    #
+    # CANN 9.2 / 950PR native control: a VF loop bounded directly by the
+    # enclosing VF induction variable omitted the last contribution, and a
+    # constant trip count with an explicit guard was the scoped workaround.
+    # Blocking the triangle keeps EVERY trip count constant, so that property
+    # is preserved - no dependent bound is reintroduced - while the guard is
+    # removed from the sub-diagonal blocks, where `j < i` is unconditionally
+    # true because the block's largest column ibase-1 is below its smallest row
+    # ibase. Only the diagonal block keeps a guard, comparing the two VF
+    # induction variables. The j order per row pair is unchanged (ascending
+    # 0..i-1 across the earlier blocks, then the diagonal block) and
+    # ur/un/wr/wn accumulate in that same order, so every stored value is
+    # bitwise unchanged. Executed inner iterations fall from 32*64 = 2048, all
+    # guarded, to 896 unguarded plus 256 guarded, with the same 992 doing work.
+    for ibase in unroll(0, C, BLK):
+        for ii in range(0, BLK, 2):
+            ur <<= v[ibase+ii:ibase+ii+1, 0:D]
+            wr <<= b[ibase+ii:ibase+ii+1, 0:D]
+            decay <<= g[ibase+ii:ibase+ii+1, 0:D]
+            decay <<= decay.exp()
+            wr <<= wr * decay
+            un <<= v[ibase+ii+1:ibase+ii+2, 0:D]
+            wn <<= b[ibase+ii+1:ibase+ii+2, 0:D]
+            decay <<= g[ibase+ii+1:ibase+ii+2, 0:D]
+            decay <<= decay.exp()
+            wn <<= wn * decay
+            for jbase in unroll(0, ibase, BLK):
+                for jj in range(BLK):
+                    weight <<= lower[ibase+ii:ibase+ii+1, jbase+jj:jbase+jj+1].single()
+                    next_weight <<= lower[ibase+ii+1:ibase+ii+2, jbase+jj:jbase+jj+1].single()
+                    prev <<= u[jbase+jj:jbase+jj+1, 0:D]
+                    tmp <<= prev * weight
+                    ur <<= ur - tmp
+                    tmp <<= prev * next_weight
+                    un <<= un - tmp
+                    prev <<= wy[jbase+jj:jbase+jj+1, 0:D]
+                    tmp <<= prev * weight
+                    wr <<= wr - tmp
+                    tmp <<= prev * next_weight
+                    wn <<= wn - tmp
+            for jj in range(BLK):
+                if jj < ii:
+                    weight <<= lower[ibase+ii:ibase+ii+1, ibase+jj:ibase+jj+1].single()
+                    next_weight <<= lower[ibase+ii+1:ibase+ii+2, ibase+jj:ibase+jj+1].single()
+                    prev <<= u[ibase+jj:ibase+jj+1, 0:D]
+                    tmp <<= prev * weight
+                    ur <<= ur - tmp
+                    tmp <<= prev * next_weight
+                    un <<= un - tmp
+                    prev <<= wy[ibase+jj:ibase+jj+1, 0:D]
+                    tmp <<= prev * weight
+                    wr <<= wr - tmp
+                    tmp <<= prev * next_weight
+                    wn <<= wn - tmp
+            # The last contribution of row i+1 uses completed FP32 row i.
+            # All per-row products/subtractions retain their original order.
+            next_weight <<= lower[ibase+ii+1:ibase+ii+2, ibase+ii:ibase+ii+1].single()
+            tmp <<= ur * next_weight
+            un <<= un - tmp
+            tmp <<= wr * next_weight
+            wn <<= wn - tmp
+            u[ibase+ii:ibase+ii+1, 0:D] <<= ur
+            wy[ibase+ii:ibase+ii+1, 0:D] <<= wr
+            u[ibase+ii+1:ibase+ii+2, 0:D] <<= un
+            wy[ibase+ii+1:ibase+ii+2, 0:D] <<= wn
+            vf_barrier(VfPipe.STORE, VfPipe.LOAD)
 
 
 @kernel()
@@ -308,12 +359,11 @@ def gdn_bf01_wy(
             hh = Var(item % H)
             cc = Var((item // H) % N)
             bb = Var(item // (N * H))
-            count = Var(Min(C, T - cc * C))
             lu[:, :] <<= lower[bb, cc, hh, :, :]
             gu[:, :] <<= gc[bb, cc, hh, :, :]
             bu[:, :] <<= bk[bb, cc, hh, :, :]
             vu[:, :] <<= wv[bb, cc, hh, :, :]
-            wy_vf(lu, gu, bu, vu, uu, wu, count)
+            wy_vf(lu, gu, bu, vu, uu, wu)
             u[bb, cc, hh, :, :] <<= uu[:, :]
             wy[bb, cc, hh, :, :] <<= wu[:, :]
     return u, wy
