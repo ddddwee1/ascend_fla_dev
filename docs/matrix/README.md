@@ -339,6 +339,7 @@ PM 在权威 workspace 上独立跑了 `benchmarks/diag_c1_multihead.py`，**上
 复现：`benchmarks/verify_decode.py --check split`。
 
 **2026-11-02 更新（KDA-P2，真机实测，severity 上调 P1→P0）**：真实公开路径 `kda_fused_recurrent_bf16` 的 decode T=1 设备侧时间被 KDA-P2 的 state 双缓冲进一步压到最快配置（bd16）**4.86~4.98µs**（原来的估计是 2.7~4.8µs/token 边际，现在是整段设备时间）。host 固定成本没有变（三明治测的墙钟下限 43.0~47.4µs）。**host 现在占 decode 总延迟约 91%**，设备侧已经不是主要成分——这条 gap 原来排 P1 是因为设备与 host 还是同量级，现在设备侧被压得更小，host 这一项的相对权重涨到了压倒性比例，应该优先处理。
+**测量方法提醒（KDA-P2 收尾时指出）**：91% 这个比例是「设备侧真机采集」+「墙钟下限（pooled min/p10）」算出来的，不是墙钟中位数——T=1 的信号量级（~1.3µs）比单次调用的 host 噪声（标准三轮量级，偶尔到几毫秒的离群值）小三个量级，中位数要 6 轮才能稳定符号。**接这条 gap 的人应该在桥层直接测 host 开销**，不要用「墙钟减设备时间」去反推——不然会重新踩 KDA-P2 bd28 那次差点把「变慢 11.4%」错报成结论的同一个坑。
 - **影响** 48 层模型按 55µs/层算是 **2.6ms/token**，不可接受（decode 一步的预算是几十 µs 量级）。所以 decode 算子虽然正确，但还不能用；这是 fused-recurrent-missing 接层之前必须先解的。
 - **建议** 按占比从大到小：
 ① **桥侧（约 25µs）**：decode 期间形状固定，`aclCreateTensor` 的描述符与 workspace 查询可以按 (算子, 形状签名) 缓存复用，每步只换 data_ptr。要先 profile 确认 25µs 花在哪一段 —— **别再先推断后看数据**。
