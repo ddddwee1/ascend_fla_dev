@@ -2038,6 +2038,41 @@
       "hf32": "kda_prep 全部 7 个 kernel 都是 @kernel(mode='vec')/@vf()，源码 0 次 matmul/mmad/splitk；13 次真机采集里 aic_mac_ratio 与 cube_utilization 逐次（不只是均值）为 0.000。真机正控（跨进程：另一进程强制 allow_hf32=True 跑 4096² matmul 后退出，正控自己的哈希确认真的翻转了）下，kda_prep 的全部 8 个公开输出（3 前向+5 反向）三条链逐位相同——不暴露于 a5-fp32-cube-matmul-inherits-hf32，不需要任何 set_hf32 守卫。",
       "block_dim_ceiling_root_cause": "kda_prep 自己的 block_dim 上限不是实现限制，是声明耦合：kernels/projects/a5/kda_prep/runtime.py 维护一份 _BLOCK_DIMS，照抄 platform.py 给 kda_fwd/kda_bwd（不同 kernel）用的那个元组。真机验证 bd1→4→28 线性扩展（反向 7.047x、前向 5.986x，逐位相同、双 oracle 不变），没有饱和迹象。单独抬高需要改 ascend_fla/ops/kda/autograd.py（A2-15 写集）与 platform.py，是 ABI/架构决定，BF-09-P1 没有自己动手，留给用户决定（见 gaps.json 的 block-dim-ceiling）。",
       "environment_note": "本任务在 host 238 上以 host-native（非 Docker）方式运行，与 machine_specs.md 记录的 Docker 边界要求不一致——子 session 主动披露、称三个同日姊妹任务（HF-01/KDA-P1/GDN-P1）在这台机器上也是这样做的。按 D-PM-28（机器与卡归 assignee 自己管理，PM 不仲裁），PM 不对此做裁决，只如实记录；共享机器礼仪（健康/占用检查、锁、不碰他人进程）本身遵守良好，有真机记录。"
+    },
+    "bf09_p2_pipe_utilization": {
+      "recorded_at": "2026-11-02",
+      "task": "BF-09-P2",
+      "note": "落地 BF-09-P1 诊断出的 kda_prep block_dim 放宽——runtime.py 不再手抄 _BLOCK_DIMS，改读 platform.py 的 supported_block_dim 并集，声明域变成 (1,2,3,4,8,16,28)。真机 A/B/A 同卡三明治 + (C,HV) 笛卡尔边界网格验证，见 docs/research/kda_prep_backward_p2.md。",
+      "environment": "A5 / Ascend950PR_957b，CANN 9.1.0，host 238 card 5；36 个真机进程全部 rc=0。",
+      "sandwich_backward": {
+        "shape": "kimi_t4096，A(bd4)→阶梯(bd1/2/3/8/16)→B(bd28)→A'(bd4)→base-tree(bd4)，7 轮同步",
+        "median_ms": {
+          "1": 731.6624,
+          "2": 365.7503,
+          "3": 247.6419,
+          "4_a": 183.4216,
+          "8": 97.0938,
+          "16": 47.1707,
+          "28": 28.0874,
+          "4_b": 190.2184,
+          "base_tree_4": 189.9165
+        },
+        "speedup_bd28_vs_bd4": "6.530x（取窗口内最快的 bd4 读数 183.42ms，保守值；BF-09-P1 原测 7.047x，取的是不同卡/不同噪声窗口）",
+        "note": "bd4 两次读数相差 3.7%（183.42→190.22），判定为卡温漂移不是改动引入——晚些的 base-tree bd4（189.92）与候选 bd4（190.22）相差仅 0.16%，发射逐字节相同。"
+      },
+      "sandwich_forward": {
+        "speedup_bd28_vs_bd4": "5.859x（BF-09-P1 原测 5.986x）"
+      },
+      "pipe_at_bd28": {
+        "note": "三个重 kernel 覆盖 99.55% 设备时间都达标：gate 0.996、norm 0.9375、beta 0.917；未达标两个（gate_reduce 0.482、前向 beta helper 0.509）合计占比 0.45%，测过判定不值得优化。gate 的 aiv_vec_ratio 在 bd4/bd28 下恒为 0.996 而设备时间相差 6.83x——复现 BF-09-P1 的占用率盲区反例。"
+      },
+      "bitwise_verification": {
+        "block_dim_grid": "7 个 block_dim × 6 个梯度，真实形状 B1/T4096/H32/HV32，单一 SHA-256 跨全部 7 个 block_dim 相同；前向 4 个输出跨 bd4/8/16/28 相同。",
+        "base_vs_candidate_tree": "bd4 下梯度与前向输出逐位相同。",
+        "cartesian_boundary_grid": "C∈{1,2,3}×HV∈{1,2,4,8,32}，15 格×8 输出×7 block_dim 共 840 个哈希折叠成同一摘要 8a5e7043e11938c67126b622b77885f1213aa1e165be653202e36f108037aa3e（PM 已在原始 pipe.json 独立核实该摘要在 bd1/2/3/16/28 均一致）。"
+      },
+      "budgets_frozen": "backward_budgets.json SHA-256 af053b4d3987eb9baf8ff8636b57f421f1f6531bd57f2fe10e176e9dba306b31——与 BF-09-P1 记录的哈希逐字相同（PM 本地直接核实，文件在仓库内）。双 oracle 最差预算占用 0.3321，与 BF-09-P1 逐位一致（因为输出本身逐位相同）。",
+      "main_chain_reachability_open_decision": "kda_prep 自己的声明域放宽了，但 ops/kda/chunk.py、fused_recurrent.py 在调用 prep 之前已经把 block_dim 限到 ≤4（继承 kda_fwd/kda_bwd 的契约上限），autograd.py 原样转发主链的 block_dim——训练步目前吃不到这个提速。两条路都要动 A2-15 正在用的文件：① 抬高 platform.py 的 a5 chunk 上限（不建议，牵连 kda_fwd/kda_bwd，没有证据支持）；② 给 kda_prep 一个独立于主链的 block_dim 参数（caller-visible ABI 决定，BF-09-P2 的证据支持这条，但没有自己动手——写集冲突，留给用户决定）。"
     }
   }
 }

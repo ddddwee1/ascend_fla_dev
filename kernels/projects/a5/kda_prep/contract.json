@@ -48,8 +48,13 @@
       1,
       2,
       3,
-      4
+      4,
+      8,
+      16,
+      28
     ],
+    "block_dim_source": "runtime._block_dims() reads ascend_fla/platform.py's A5 supported_block_dim, union over the chunk and decode paths; this unit keeps no literal of its own (BF-09-P2).",
+    "block_dim_evidence": "BF-09-P2 (A5/Ascend950PR, CANN 9.1.0, same card, serial): all seven block_dims return bitwise-identical gradients and forward outputs at the real model shape B1/T4096/H32/HV32 and across the (C,HV) cartesian boundary grid C in {1,2,3} x HV in {1,2,4,8,32}; every output stays inside the unchanged frozen backward_budgets.json against both oracles. 28 == 56/56 physical vector cores. The former ceiling of 4 was a hand-copied mirror of the upstream kda_fwd/kda_bwd contract (gaps.json block-dim-ceiling), not a limit of these kernels. Numbers in docs/research/kda_prep_backward_p2.md.",
     "backward": "Norm preserves forward FP32 square-sum overflow as zero; compensated scaled derivative otherwise. Gate fixed32-BT partials of512 FP32 components, fixed two-component tree and ascending merge without atomics. Beta uses raw analytic derivative except actual saved sigmoid0/1 giveszero (D-PM-55). Gradients retain raw dtype."
   },
   "dependencies": {
