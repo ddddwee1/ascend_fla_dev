@@ -108,7 +108,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | A5-02 | [#48](https://github.com/ddddwee1/ascend_fla_dev/issues/48) | `a5` | fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5-03 | [#49](https://github.com/ddddwee1/ascend_fla_dev/issues/49) | `a5` | fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ 起点 |
-| KDA-P2 | — | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
+| KDA-P2 | [#158](https://github.com/ddddwee1/ascend_fla_dev/issues/158) | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
 | A2-14 | [#41](https://github.com/ddddwee1/ascend_fla_dev/issues/41) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-15 | [#42](https://github.com/ddddwee1/ascend_fla_dev/issues/42) | `a2` | bf16、fp32 | 🔵 assigned |  |
 | A2-16 | [#43](https://github.com/ddddwee1/ascend_fla_dev/issues/43) | `a2` | bf16、fp32 | 🔒 gated (用户已放行（D-PM-43），待前置任务与规格) |  |
@@ -122,7 +122,7 @@ _首个目标算子族，Kimi-Linear 用它_
 |---|---|---|---|---|---|
 | BF-07 | [#106](https://github.com/ddddwee1/ascend_fla_dev/issues/106) | `a5` | bf16 | ✅ done | ★ 起点 |
 | BF-09-P1 | [#155](https://github.com/ddddwee1/ascend_fla_dev/issues/155) | `a5` | bf16、fp32 | ✅ done | ★ 起点 |
-| BF-09-P2 | — | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
+| BF-09-P2 | [#159](https://github.com/ddddwee1/ascend_fla_dev/issues/159) | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
 | BF-08 | [#117](https://github.com/ddddwee1/ascend_fla_dev/issues/117) | `a5` | bf16 | ✅ done |  |
 | BF-09 | [#125](https://github.com/ddddwee1/ascend_fla_dev/issues/125) | `a5` | bf16、fp32 | ✅ done |  |
 
@@ -148,7 +148,7 @@ _Qwen3-Next 用它，六项 ABI 缺口待补（第四期，与本条无关）。
 | A2-07 | [#35](https://github.com/ddddwee1/ascend_fla_dev/issues/35) | `a2` | bf16、fp32 | ✅ done | ★ 起点 |
 | GDA-01 | [#73](https://github.com/ddddwee1/ascend_fla_dev/issues/73) | `a5` | bf16、fp32 | ✅ done | ★ 起点 |
 | GDN-P1 | [#150](https://github.com/ddddwee1/ascend_fla_dev/issues/150) | `a5` | fp32 | ✅ done | ★ 起点 |
-| GDN-P2 | — | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
+| GDN-P2 | [#157](https://github.com/ddddwee1/ascend_fla_dev/issues/157) | `a5` | fp32、bf16 | 🔵 assigned | ★ 起点 |
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done |  |
 | GDA-02 | [#82](https://github.com/ddddwee1/ascend_fla_dev/issues/82) | `a5` | bf16、fp32 | ✅ done |  |
 | BF-01 | [#100](https://github.com/ddddwee1/ascend_fla_dev/issues/100) | `a5` | bf16 | ✅ done |  |
