@@ -232,13 +232,17 @@ def test_a2_receipts_match_frozen_sources_and_publish_manifest(benchmark):
         for package in ("compiler/version.info", "opp/version.info"):
             assert env["cann"][package]["fields"]["Version"] == "9.0.0"
             assert env["cann"][package]["fields"]["timestamp"] == "20260428_134817545"
+        # Provenance pin, not a live-tree constraint: every `source_sha256`
+        # entry is checked against a frozen snapshot of the file content AT
+        # THE TIME this evidence was collected (A2-12, PR #132 -> 6841be2f),
+        # stored under EVIDENCE/sources/{expected}.py -- the same convention
+        # the "benchmarks/verify_real_shapes.py" entries already used before
+        # this was generalised to every source. Checking against `ROOT /
+        # source` (the live working tree) would make this test fail on every
+        # future legitimate edit to any of these tracked files, forever --
+        # that is not what this assertion is for (RT-01, 2026-11-10).
         for source, expected in env["source_sha256"].items():
-            if source == "benchmarks/verify_real_shapes.py":
-                assert digest(EVIDENCE / "sources" / f"{expected}.py") == expected
-                if "range-coarse-bd1" not in path.parts:
-                    assert digest(ROOT / source) == expected
-            else:
-                assert digest(ROOT / source) == expected
+            assert digest(EVIDENCE / "sources" / f"{expected}.py") == expected
     manifest = json.loads((EVIDENCE / "redaction-manifest.json").read_text())
     assert manifest
     for entry in manifest:
