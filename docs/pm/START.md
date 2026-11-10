@@ -202,4 +202,6 @@ naive.naive_recurrent_kda, naive.naive_chunk_kda
 ```
 
 轴的取值在 `docs/pm/board.json` 的 `axes` 里，`--check` 会拦住拼错的取值。
-低比特那几种 dtype（int8 / mxfp8 / mxfp4 / hif8 / hif4）属于 gated epic G3，词汇表里留着但还没有任务。
+低比特里 int8 / mxfp4 / hif4 仍属于 gated epic G3（未排期）。mxfp8 / hif8 已由用户直接批准
+开工（D-PM-59，2026-11-10）：KDA 对应 `FP8-01`、GDN 对应 `FP8-02`，都在 A5，`label:dtype:mxfp8`
+/ `label:dtype:hif8` 可筛。

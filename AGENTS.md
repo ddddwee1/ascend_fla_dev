@@ -59,7 +59,17 @@ KDA"，依据见 `gaps.json` 的 `summary.kda_vs_gdn`。
 ### SoC 顺序（2026-09-14 用户决策，取代原来的"A5 优先、不要分叉去做 A2"）
 
 **首波在 A2 (910B) 上做 KDA 算子 + Kimi-Linear 整模型，然后 GDN + Qwen3-Next；再做 A3 (910C)；
-最后回到 A5。** 工具链仍只用 ascriptor。第一、二期在 A5 上的全部结论保留，但**只属于 A5**。
+最后回到 A5。** 工具链以 ascriptor 为主；2026-11-10 起 pypto/pypto-pro 也放行为可选工具链
+（D-PM-59，见下）。第一、二期在 A5 上的全部结论保留，但**只属于 A5**。
+
+> **D-PM-59（2026-11-10，用户直接指令）**：① gated epic G3 里的 mxfp8/hif8 两种数据类型
+> 开工——KDA 与 GDN 两个算子族都开、不分先后，SoC 定 A5（`FP8-01`/`FP8-02`）；这不是模型
+> 驱动的任务，models.json 没有模型点名要它们，是用户直接批准的探索性开工，不改变 KDA 首位
+> 与 A2→A3→A5 波次顺序；G3 里其余项目（int8/mxfp4/hif4/RHT）仍 gated。② gated epic G8
+> （PyPTO/PyPTO Pro 路线，此前因 D-PM-2「只用 ascriptor」被挡）全局放行——两条工具链今后
+> 对任何 kernel 工作都可用，取代 D-PM-2 的限定；用户给的参照仓是
+> <https://gitcode.com/cann/pypto>，但它与 `pypto_pro` 的关系未核实（`DR-01` 复核时确认装
+> 到的 `pypto` 0.2.x 缺 `pl.jit`/`pl.vector_function`），动手前自己查实际版本号。
 
 接 A2 的活之前，先知道这两条风险。
 

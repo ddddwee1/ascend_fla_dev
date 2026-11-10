@@ -398,6 +398,20 @@
       "by": "user",
       "decision": "授权合入 PR #123（A2-07，Qwen3-Next 上 A2 的 GDN ABI 方案：调研 + 设计 + 910B3 真机探针）——新账号 MikejR2904 的第一次合入（PROTOCOL §5 第 5 条），并知悉 A2 真机数字在 A2-11 之前只是观测记录、不构成算子结论（D-PM-30）。（用户原话：「#122授权, #123」。）",
       "risk": "PM 的读法：「#123」与前面的「#122授权」并列，读作同样的授权。PM 请求时写明的两点——新账号首次合入、A2 观测数字不构成结论（例如 a2 不冲 fp32 subnormal、exp(−88) 保留 6.05e-39，但 1/eg 在 span ≈ 89 溢出，可用量程线仍约 88.7）——用户是在知道它们之后授权的。**注**：在此之前 MikejR2904 曾在 #35 发过一条「代为转达用户明确决定」的 STATUS，PM 没有采信（授权必须由用户直接对 PM 会话给出）；这次是用户直接给出的。文档里的批次建议（A / B / C）是给用户审批 kernel 批次的输入，本次授权只针对合入这份文档 + 探针 + 证据，不构成对 A2-K1 kernel 批次的批准（A2-K1 / A2-20 仍 gated）。"
+    },
+    {
+      "id": "D-PM-59",
+      "date": "2026-11-10",
+      "by": "user",
+      "decision": "用户原话：「将mxfp8，hif8的支持任务打开。也允许使用pypto/pypto-pro 框架进行开发。」（给了 pypto 参照仓 https://gitcode.com/cann/pypto）。PM 追问范围，用户给出：算子族KDA 与 GDN 两者都开、不分先后；SoC 先定 A5。已建 FP8-01（KDA）/FP8-02（GDN）。同时把 gated epic G8（PyPTO/PyPTO Pro 路线，原因 D-PM-2「只用 ascriptor」）全局放行——ascriptor 与 pypto/pypto-pro 两条工具链此后对任何 kernel 工作都可用，取代 D-PM-2 的限定。",
+      "risk": "PM 的读法（用户可纠正）：(1) 开工范围限定 KDA+GDN、A5；int8/mxfp4/hif4/fp16/RHT 仍留 G3 gated，A2/A3 上的 mxfp8/hif8 不在此次范围（AGENTS.md §6 结论不跨 SoC 继承，不改 A2→A3→A5 波次顺序，窄范围 SoC 例外，同 GDA-01）。(2) 窄切片原则（无目标模型不做）在这条上被用户直接越过——models.json 没有模型点名要 mxfp8/hif8，动机是探索性开工，如实记录，不编模型需求。(3) G8 放行覆盖今后任何 kernel 工作，不只 FP8-01/02；不改 AGENTS.md §3「本仓不改 ascriptor 仓」与既有单元协议，选 pypto/pypto-pro 的单元可不遵循但要显式声明偏离（同 DR-01 先例）。(4) 用户给的链接指向 `pypto`（DR-01 复核确认其 0.2.x 版本缺 `pl.jit`/`pl.vector_function`，不等于 `pypto_pro`）——两者关系未核实，assignee 动手前自己查清楚、写死实际版本号，不要假设。(5) FP8-01/02 第一步都是先核实 A5 对 mxfp8/hif8 的硬件原生支持与两条工具链各自的 dtype 覆盖——此前只是备注「待核实」，没人测过。"
+    },
+    {
+      "id": "D-PM-60",
+      "date": "2026-11-10",
+      "by": "user",
+      "decision": "用户原话：「允许一次过领一个算子族的任务。然后分批提交。你需要不停monitor直到所有任务完成。把旧的任务，你自己来完成，直到所有旧任务都完成为止。」",
+      "risk": "PM 的读法（用户可纠正）：(1)「一次过领一个算子族」= 一个 assignee/session 可以一次性认领同一算子族下的全部任务（不受\"一个 agent 同时只接一个任务\"限制），完成后分批提交多个 PR，不必等整条族全部做完才交付第一个 PR；先应用于 FP8-01/FP8-02。(2)「旧的任务，你自己来完成」= 看板上已存在、非 PM 自己并行轨道（GD2-02 等仓主轨道任务不算）的在飞任务（RT-01/KDA-P1/PK-07/A2-15），由 PM 直接调度/决策推进到 done，不再停在\"等用户决定\"——但合入仍遵守 D-PM-33 的边界：分类器拦下的合入不绕过，仍要留痕。(3) PM 会继续每轮监控（已有的 30 分钟轮询循环）直到这些任务与新开的 FP8 任务都到 done。"
     }
   ],
   "gated_epics": [
@@ -408,7 +422,7 @@
     },
     {
       "id": "G3",
-      "title": "INT8 / MXFP8 / MXFP4 / HiF8 / HiF4 + RHT",
+      "title": "INT8 / MXFP4 / HiF4 + RHT",
       "reason": "未排期；硬件数字未核实"
     },
     {
@@ -430,11 +444,6 @@
       "id": "G7",
       "title": "wheel 打包与发布",
       "reason": "未排期"
-    },
-    {
-      "id": "G8",
-      "title": "PyPTO / PyPTO Pro 路线",
-      "reason": "用户选定只用 ascriptor（D-PM-2）"
     },
     {
       "id": "G9",
@@ -7039,6 +7048,92 @@
         }
       ],
       "result": null
+    },
+    {
+      "id": "FP8-01",
+      "title": "KDA chunk 前向：MXFP8 / HiF8 支持，A5 真机（先核实硬件与工具链能力）",
+      "wave": "W0",
+      "soc": "a5",
+      "priority": "P2",
+      "status": "open",
+      "model": [],
+      "kernel": [
+        "kda_fwd_stable"
+      ],
+      "dtype": [
+        "mxfp8",
+        "hif8"
+      ],
+      "deps": [],
+      "write_set": [
+        "kernels/projects/a5/kda_fwd_mxfp8/**",
+        "kernels/projects/a5/kda_fwd_hif8/**",
+        "ascend_fla/ops/kda_fwd.py",
+        "tests/test_kda_fwd_mxfp8_hif8.py",
+        "docs/research/kda_mxfp8_hif8.md"
+      ],
+      "needs": {
+        "npu": true,
+        "ascriptor": true,
+        "fla": true,
+        "pypto_pro": true
+      },
+      "spec": "docs/pm/tasks/FP8-01.md",
+      "issue": null,
+      "pr": null,
+      "assignee": null,
+      "branch": null,
+      "timebox_h": 24,
+      "origin": {
+        "kind": "user",
+        "note": "D-PM-59：用户直接指令开工 mxfp8/hif8，KDA+GDN 都开、不分先后，SoC 定 A5"
+      },
+      "reports": [],
+      "result": null
+    },
+    {
+      "id": "FP8-02",
+      "title": "GDN chunk 前向：MXFP8 / HiF8 支持（含 GQA/GVA 分组），A5 真机（先核实硬件与工具链能力）",
+      "wave": "W0",
+      "soc": "a5",
+      "priority": "P2",
+      "status": "open",
+      "model": [],
+      "kernel": [
+        "gdn_fwd"
+      ],
+      "dtype": [
+        "mxfp8",
+        "hif8"
+      ],
+      "deps": [
+        "GDA-02"
+      ],
+      "write_set": [
+        "kernels/projects/a5/gdn_chunk_fwd_mxfp8/**",
+        "kernels/projects/a5/gdn_chunk_fwd_hif8/**",
+        "ascend_fla/ops/gdn_chunk_fwd.py",
+        "tests/test_gdn_chunk_fwd_mxfp8_hif8.py",
+        "docs/research/gdn_mxfp8_hif8.md"
+      ],
+      "needs": {
+        "npu": true,
+        "ascriptor": true,
+        "fla": true,
+        "pypto_pro": true
+      },
+      "spec": "docs/pm/tasks/FP8-02.md",
+      "issue": null,
+      "pr": null,
+      "assignee": null,
+      "branch": null,
+      "timebox_h": 24,
+      "origin": {
+        "kind": "user",
+        "note": "D-PM-59：用户直接指令开工 mxfp8/hif8，KDA+GDN 都开、不分先后，SoC 定 A5"
+      },
+      "reports": [],
+      "result": null
     }
   ],
   "label_github_login": "ascend-fla-pm-bot",
@@ -7071,16 +7166,16 @@
     ],
     "dtype": [
       "bf16",
-      "fp32"
+      "fp32",
+      "mxfp8",
+      "hif8"
     ],
     "dtype_gated": {
       "epic": "G3",
       "values": [
         "fp16",
         "int8",
-        "mxfp8",
         "mxfp4",
-        "hif8",
         "hif4"
       ]
     }
@@ -7584,17 +7679,15 @@
       },
       {
         "id": "mxfp8",
-        "track": "epic",
-        "epic": "G3",
-        "note_zh": "未排期；950 原生解码待核实",
-        "note_en": "Not scheduled; native 950 decode unverified"
+        "track": "agent",
+        "note_zh": "开工中（D-PM-59）：FP8-01（KDA）/FP8-02（GDN），A5，先核实硬件原生支持",
+        "note_en": "In progress (D-PM-59): FP8-01 (KDA) / FP8-02 (GDN), A5; HW support TBC first"
       },
       {
         "id": "hif8",
-        "track": "epic",
-        "epic": "G3",
-        "note_zh": "未排期",
-        "note_en": "Not scheduled"
+        "track": "agent",
+        "note_zh": "开工中（D-PM-59）：FP8-01（KDA）/FP8-02（GDN），A5，先核实硬件原生支持",
+        "note_en": "In progress (D-PM-59): FP8-01 (KDA) / FP8-02 (GDN), A5; HW support TBC first"
       },
       {
         "id": "mxfp4",

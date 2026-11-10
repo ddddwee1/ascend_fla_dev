@@ -27,8 +27,8 @@ serves only as the semantic authority during testing (`naive.py` as a CPU fp32 o
 
 | family | id | track | kernels | task progress |
 |---|---|---|---|---|
-| KDA (Kimi Delta Attention) | `kda` | open to agents | 7 | 18/28 |
-| GDN (Gated DeltaNet) | `gated_delta_rule` | open to agents | 4 | 11/12 |
+| KDA (Kimi Delta Attention) | `kda` | open to agents | 7 | 18/29 |
+| GDN (Gated DeltaNet) | `gated_delta_rule` | open to agents | 4 | 11/13 |
 | DeltaNet | `delta_rule` | open to agents | 3 | 2/2 |
 | GDN-2 (Gated DeltaNet 2) | `gdn2` | owner track | 6 | 4/5 |
 | Whole-network fusion ops (module / layer) | `fusion` | open to agents | 4 | 1/4 |
@@ -47,13 +47,13 @@ serves only as the semantic authority during testing (`naive.py` as a CPU fp32 o
 
 ### Expand for detail (family → kernel → task)
 
-<details><summary><b>KDA (Kimi Delta Attention) —— 7 kernel(s)，18/28 done</b></summary>
+<details><summary><b>KDA (Kimi Delta Attention) —— 7 kernel(s)，18/29 done</b></summary>
 
 _First target family; used by Kimi-Linear_
 
 | kernel | track | BF16 | FP32 | progress | next |
 |---|---|---|---|---|---|
-| `kda_fwd_stable` | open to agents | ✅ native · A5 hw | ⛔ rejected | 7/12 | [#30](https://github.com/ddddwee1/ascend_fla_dev/issues/30) A2-04 |
+| `kda_fwd_stable` | open to agents | ✅ native · A5 hw | ⛔ rejected | 7/13 | — FP8-01 |
 | `kda_bwd_stable` | open to agents | ✅ native · A5 hw | — | 5/11 | [#109](https://github.com/ddddwee1/ascend_fla_dev/issues/109) FMT-02 |
 | `kda_fused_recurrent` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | 5/13 | [#105](https://github.com/ddddwee1/ascend_fla_dev/issues/105) BF-06 |
 | `kda_fwd` | upstream unit | ✅ native · A5 hw | — | 5/9 passed | _Upstream unit; superseded here by kda_fwd_stable_ |
@@ -61,7 +61,7 @@ _First target family; used by Kimi-Linear_
 | `kda_layout` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | — | _In-repo layout / dtype-conversion unit (FMT-02, merged): token-major <-> head/chunk-major layout, BF16 / FP32 conversion and default state / dht zero fill as six self-compiled vector kernels (five-loop NDDMA, tiles up to 4096 elements); verified only on the A5 CANN 9.1.0-beta.1 environment; forward is 1.67-2.32x slower than the old host path; legacy host arithmetic (_scan_states etc.) remains, see D-PM-42_ |
 | `kda_prep` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | 5/5 | [#106](https://github.com/ddddwee1/ascend_fla_dev/issues/106) BF-07 |
 
-<details><summary>kda_fwd_stable —— 7/12 done，start A2-04、FMT-02、A2-03、A5K-01、KDA-P1、A5-04</summary>
+<details><summary>kda_fwd_stable —— 7/13 done，start FP8-01、A2-04、FMT-02、A2-03、A5K-01、KDA-P1、A5-04</summary>
 
 | task | issue | SoC | dtype | status | note |
 |---|---|---|---|---|---|
@@ -71,6 +71,7 @@ _First target family; used by Kimi-Linear_
 | A5-04 | [#50](https://github.com/ddddwee1/ascend_fla_dev/issues/50) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ start |
 | A5K-01 | [#76](https://github.com/ddddwee1/ascend_fla_dev/issues/76) | `a5` | bf16、fp32 | ✅ done | ★ start |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ start |
+| FP8-01 | — | `a5` | mxfp8、hif8 | ⬜ open | ★ start |
 | A5K-02 | [#81](https://github.com/ddddwee1/ascend_fla_dev/issues/81) | `a5` | bf16、fp32 | ✅ done |  |
 | A2-12 | [#39](https://github.com/ddddwee1/ascend_fla_dev/issues/39) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done |  |
@@ -132,18 +133,18 @@ _First target family; used by Kimi-Linear_
 
 </details>
 
-<details><summary><b>GDN (Gated DeltaNet) —— 4 kernel(s)，11/12 done</b></summary>
+<details><summary><b>GDN (Gated DeltaNet) —— 4 kernel(s)，11/13 done</b></summary>
 
 _Used by Qwen3-Next; six ABI gaps to close (phase 4, unrelated to this). **GDN/PGDN exception track** (D-PM-20/22): GDA-01 (non-GQA forward) and GDA-02 (GQA/GVA grouping) both merged; PK-03 (PGDN forward) unlocked; sequence continues to backward → decode → perf_
 
 | kernel | track | BF16 | FP32 | progress | next |
 |---|---|---|---|---|---|
-| `gdn_fwd` | open to agents | ✅ native · A5 hw | — | 8/9 | [#35](https://github.com/ddddwee1/ascend_fla_dev/issues/35) A2-07 |
+| `gdn_fwd` | open to agents | ✅ native · A5 hw | — | 8/10 | [#35](https://github.com/ddddwee1/ascend_fla_dev/issues/35) A2-07 |
 | `gdn_bwd` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | 6/7 | [#35](https://github.com/ddddwee1/ascend_fla_dev/issues/35) A2-07 |
 | `gdn_fused_recurrent` | open to agents | — | — | 2/3 | [#150](https://github.com/ddddwee1/ascend_fla_dev/issues/150) GDN-P1 |
 | `gdn_chunk_fwd_a5` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | — | _Narrow exception (D-PM-20/22): non-GQA forward and GQA/GVA grouping merged (GDA-01/02); native BF16 with in-kernel head indexing, and the FP32 public entry routed through the new unit (bitwise-identical output), in BF-01, merged_ |
 
-<details><summary>gdn_fwd —— 8/9 done，start A2-07、GDN-P1、GDN-P2、GDA-01</summary>
+<details><summary>gdn_fwd —— 8/10 done，start A2-07、GDN-P1、GDN-P2、GDA-01</summary>
 
 | task | issue | SoC | dtype | status | note |
 |---|---|---|---|---|---|
@@ -156,6 +157,7 @@ _Used by Qwen3-Next; six ABI gaps to close (phase 4, unrelated to this). **GDN/P
 | BF-01 | [#100](https://github.com/ddddwee1/ascend_fla_dev/issues/100) | `a5` | bf16 | ✅ done |  |
 | A2-20 | [#45](https://github.com/ddddwee1/ascend_fla_dev/issues/45) | `a2` | bf16、fp32 | 🔒 gated (kernel-batch-approval) |  |
 | GDA-05 | [#96](https://github.com/ddddwee1/ascend_fla_dev/issues/96) | `a5` | bf16、fp32 | ✅ done |  |
+| FP8-02 | — | `a5` | mxfp8、hif8 | ⬜ open |  |
 
 </details>
 
@@ -390,8 +392,8 @@ _Not scheduled: gated epic G4 (narrow-slice rule — no target model, no work). 
 | `fp32` | open to agents | 56 | Current ABI: state, gate accumulation, all correctness judged in fp32 |
 | `fp16` | not scheduled (G3) | — | Explicitly rejected by the contract |
 | `int8` | not scheduled (G3) | 1 | Not scheduled; state drift needs a design first |
-| `mxfp8` | not scheduled (G3) | 1 | Not scheduled; native 950 decode unverified |
-| `hif8` | not scheduled (G3) | 1 | Not scheduled |
+| `mxfp8` | open to agents | 3 | In progress (D-PM-59): FP8-01 (KDA) / FP8-02 (GDN), A5; HW support TBC first |
+| `hif8` | open to agents | 3 | In progress (D-PM-59): FP8-01 (KDA) / FP8-02 (GDN), A5; HW support TBC first |
 | `mxfp4` | not scheduled (G3) | 1 | Not scheduled; needs RHT for outliers |
 | `hif4` | not scheduled (G3) | 1 | Not scheduled; 3-level exponent decode unverified |
 
