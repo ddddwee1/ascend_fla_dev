@@ -52,7 +52,7 @@ _首个目标算子族，Kimi-Linear 用它_
 
 | kernel | 归属 | BF16 | FP32 | 进度 | 下一步 |
 |---|---|---|---|---|---|
-| `kda_fwd_stable` | 可申领 | ✅ 原生 · A5 真机 | ⛔ 拒绝 | 7/13 | — FP8-01 |
+| `kda_fwd_stable` | 可申领 | ✅ 原生 · A5 真机 | ⛔ 拒绝 | 7/13 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) FP8-01 |
 | `kda_bwd_stable` | 可申领 | ✅ 原生 · A5 真机 | — | 5/11 | [#109](https://github.com/ddddwee1/ascend_fla_dev/issues/109) FMT-02 |
 | `kda_fused_recurrent` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | 5/13 | [#105](https://github.com/ddddwee1/ascend_fla_dev/issues/105) BF-06 |
 | `kda_fwd` | 上游单元 | ✅ 原生 · A5 真机 | — | 5/9 passed | _上游 ascriptor 单元，本仓用 kda_fwd_stable 取代_ |
@@ -70,7 +70,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | A5-04 | [#50](https://github.com/ddddwee1/ascend_fla_dev/issues/50) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5K-01 | [#76](https://github.com/ddddwee1/ascend_fla_dev/issues/76) | `a5` | bf16、fp32 | ✅ done | ★ 起点 |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ 起点 |
-| FP8-01 | — | `a5` | mxfp8、hif8 | ⬜ open | ★ 起点 |
+| FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | ⬜ open | ★ 起点 |
 | A5K-02 | [#81](https://github.com/ddddwee1/ascend_fla_dev/issues/81) | `a5` | bf16、fp32 | ✅ done |  |
 | A2-12 | [#39](https://github.com/ddddwee1/ascend_fla_dev/issues/39) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done |  |
@@ -156,7 +156,7 @@ _Qwen3-Next 用它，六项 ABI 缺口待补（第四期，与本条无关）。
 | BF-01 | [#100](https://github.com/ddddwee1/ascend_fla_dev/issues/100) | `a5` | bf16 | ✅ done |  |
 | A2-20 | [#45](https://github.com/ddddwee1/ascend_fla_dev/issues/45) | `a2` | bf16、fp32 | 🔒 gated (kernel-batch-approval) |  |
 | GDA-05 | [#96](https://github.com/ddddwee1/ascend_fla_dev/issues/96) | `a5` | bf16、fp32 | ✅ done |  |
-| FP8-02 | — | `a5` | mxfp8、hif8 | ⬜ open |  |
+| FP8-02 | [#166](https://github.com/ddddwee1/ascend_fla_dev/issues/166) | `a5` | mxfp8、hif8 | ⬜ open |  |
 
 </details>
 

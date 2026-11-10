@@ -53,7 +53,7 @@ _First target family; used by Kimi-Linear_
 
 | kernel | track | BF16 | FP32 | progress | next |
 |---|---|---|---|---|---|
-| `kda_fwd_stable` | open to agents | ✅ native · A5 hw | ⛔ rejected | 7/13 | — FP8-01 |
+| `kda_fwd_stable` | open to agents | ✅ native · A5 hw | ⛔ rejected | 7/13 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) FP8-01 |
 | `kda_bwd_stable` | open to agents | ✅ native · A5 hw | — | 5/11 | [#109](https://github.com/ddddwee1/ascend_fla_dev/issues/109) FMT-02 |
 | `kda_fused_recurrent` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | 5/13 | [#105](https://github.com/ddddwee1/ascend_fla_dev/issues/105) BF-06 |
 | `kda_fwd` | upstream unit | ✅ native · A5 hw | — | 5/9 passed | _Upstream unit; superseded here by kda_fwd_stable_ |
@@ -71,7 +71,7 @@ _First target family; used by Kimi-Linear_
 | A5-04 | [#50](https://github.com/ddddwee1/ascend_fla_dev/issues/50) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ start |
 | A5K-01 | [#76](https://github.com/ddddwee1/ascend_fla_dev/issues/76) | `a5` | bf16、fp32 | ✅ done | ★ start |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ start |
-| FP8-01 | — | `a5` | mxfp8、hif8 | ⬜ open | ★ start |
+| FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | ⬜ open | ★ start |
 | A5K-02 | [#81](https://github.com/ddddwee1/ascend_fla_dev/issues/81) | `a5` | bf16、fp32 | ✅ done |  |
 | A2-12 | [#39](https://github.com/ddddwee1/ascend_fla_dev/issues/39) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done |  |
@@ -157,7 +157,7 @@ _Used by Qwen3-Next; six ABI gaps to close (phase 4, unrelated to this). **GDN/P
 | BF-01 | [#100](https://github.com/ddddwee1/ascend_fla_dev/issues/100) | `a5` | bf16 | ✅ done |  |
 | A2-20 | [#45](https://github.com/ddddwee1/ascend_fla_dev/issues/45) | `a2` | bf16、fp32 | 🔒 gated (kernel-batch-approval) |  |
 | GDA-05 | [#96](https://github.com/ddddwee1/ascend_fla_dev/issues/96) | `a5` | bf16、fp32 | ✅ done |  |
-| FP8-02 | — | `a5` | mxfp8、hif8 | ⬜ open |  |
+| FP8-02 | [#166](https://github.com/ddddwee1/ascend_fla_dev/issues/166) | `a5` | mxfp8、hif8 | ⬜ open |  |
 
 </details>
 
