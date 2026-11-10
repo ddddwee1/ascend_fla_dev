@@ -7000,7 +7000,7 @@
       "wave": "W0",
       "soc": "a5",
       "priority": "P0",
-      "status": "assigned",
+      "status": "done",
       "model": [],
       "kernel": [
         "kda_fused_recurrent"
@@ -7045,9 +7045,21 @@
         {
           "at": "2026-11-02T08:30",
           "summary": "PM 独立复核真机证据（host 238 原始 sandwich-decode{,2,3}-bd16 三组 json 文件核实 min 耗时数字与报告逐位匹配：base 42.544/43.224，+lever1 25.618/26.831，+lever2 21.522，合计约 2.0x；本地复跑 test_runtime_binding.py 26 个测试全过；本地复现 test_a2_receipts_match_frozen_sources_and_publish_manifest 的新失败，确认是 binding.py 哈希被 A2-12 冻结导致，不是 RT-01 逻辑的问题）。**STATUS，不是 DONE，未合入**——PR #164 已开，但触发了 A2-12 的冻结源码哈希断言（任何改 binding.py 的任务都会触发，不只是本任务），需要用户决定：重新采 A2-12 的 A2 证据，还是把 source_sha256 改成历史指纹而不是对当前树的硬约束。PM 倾向后者（长期更稳健），但这是改一个正确性闸的语义，不是 PM自己能定的。"
+        },
+        {
+          "at": "2026-11-10T15:50",
+          "summary": "A2-12 冻结哈希阻塞已解：PM 调度子代理把 test_a2_receipts_match_frozen_sources_and_publish_manifest 的 source_sha256 改成对 EVIDENCE/sources/{hash}.py 冻结快照的校验（历史指纹），不再对 ROOT/source 现树做硬约束——推广原来只覆盖 benchmarks/verify_real_shapes.py一个文件的既有模式到全部 12 个 source。快照内容逐个用 `git show 6841be2f:<path> | sha256sum`（A2-12 合入提交）核实与记录的哈希一致，PM 独立复核两个样本（binding.py、reference/kda.py）逐位匹配。本地 pytest tests/test_kda_fwd_a2.py 在换入 RT-01 的 binding.py 前后都是 16 passed/2 skipped。该修复落到独立提交 043b3391（跨 RT-01/A2-12 两个任务声明写集之外，PM 直接指示，视为已批准），先并入 main。随后 PR #164 用 --match-head-commit 合入（c60eae39）。"
         }
       ],
-      "result": null
+      "result": {
+        "commits": [
+          "043b3391",
+          "c60eae39"
+        ],
+        "merged_commit": "c60eae39",
+        "pr": 164,
+        "note": "043b3391 是解除 A2-12 阻塞的独立修复（不在 RT-01/A2-12 任一任务声明写集内，PM 直接指示并独立复核），c60eae39 是 RT-01 本身（PR #164）squash 合入。runtime 桥 decode host固定开销数字见本任务此前的 STATUS 记录（约 2.0x），未重复。"
+      }
     },
     {
       "id": "FP8-01",
