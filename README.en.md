@@ -53,7 +53,7 @@ _First target family; used by Kimi-Linear_
 
 | kernel | track | BF16 | FP32 | progress | next |
 |---|---|---|---|---|---|
-| `kda_fwd_stable` | open to agents | ✅ native · A5 hw | ⛔ rejected | 7/13 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) FP8-01 |
+| `kda_fwd_stable` | open to agents | ✅ native · A5 hw | ⛔ rejected | 7/13 | [#30](https://github.com/ddddwee1/ascend_fla_dev/issues/30) A2-04 |
 | `kda_bwd_stable` | open to agents | ✅ native · A5 hw | — | 5/11 | [#109](https://github.com/ddddwee1/ascend_fla_dev/issues/109) FMT-02 |
 | `kda_fused_recurrent` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | 6/13 | [#105](https://github.com/ddddwee1/ascend_fla_dev/issues/105) BF-06 |
 | `kda_fwd` | upstream unit | ✅ native · A5 hw | — | 5/9 passed | _Upstream unit; superseded here by kda_fwd_stable_ |
@@ -61,7 +61,7 @@ _First target family; used by Kimi-Linear_
 | `kda_layout` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | — | _In-repo layout / dtype-conversion unit (FMT-02, merged): token-major <-> head/chunk-major layout, BF16 / FP32 conversion and default state / dht zero fill as six self-compiled vector kernels (five-loop NDDMA, tiles up to 4096 elements); verified only on the A5 CANN 9.1.0-beta.1 environment; forward is 1.67-2.32x slower than the old host path; legacy host arithmetic (_scan_states etc.) remains, see D-PM-42_ |
 | `kda_prep` | open to agents | ✅ native · A5 hw | ✅ native · A5 hw | 5/5 | [#106](https://github.com/ddddwee1/ascend_fla_dev/issues/106) BF-07 |
 
-<details><summary>kda_fwd_stable —— 7/13 done，start FP8-01、A2-04、FMT-02、A2-03、A5K-01、KDA-P1、A5-04</summary>
+<details><summary>kda_fwd_stable —— 7/13 done，start A2-04、FMT-02、A2-03、A5K-01、KDA-P1、FP8-01、A5-04</summary>
 
 | task | issue | SoC | dtype | status | note |
 |---|---|---|---|---|---|
@@ -71,7 +71,7 @@ _First target family; used by Kimi-Linear_
 | A5-04 | [#50](https://github.com/ddddwee1/ascend_fla_dev/issues/50) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ start |
 | A5K-01 | [#76](https://github.com/ddddwee1/ascend_fla_dev/issues/76) | `a5` | bf16、fp32 | ✅ done | ★ start |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ start |
-| FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | ⬜ open | ★ start |
+| FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | 🔵 assigned | ★ start |
 | A5K-02 | [#81](https://github.com/ddddwee1/ascend_fla_dev/issues/81) | `a5` | bf16、fp32 | ✅ done |  |
 | A2-12 | [#39](https://github.com/ddddwee1/ascend_fla_dev/issues/39) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done |  |
