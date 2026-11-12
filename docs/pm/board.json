@@ -7067,7 +7067,7 @@
       "wave": "W0",
       "soc": "a5",
       "priority": "P2",
-      "status": "open",
+      "status": "assigned",
       "model": [],
       "kernel": [
         "kda_fwd_stable"
@@ -7093,8 +7093,8 @@
       "spec": "docs/pm/tasks/FP8-01.md",
       "issue": 165,
       "pr": null,
-      "assignee": null,
-      "branch": null,
+      "assignee": "limjiunnbin",
+      "branch": "task/FP8-01",
       "timebox_h": 24,
       "origin": {
         "kind": "user",
@@ -7108,10 +7108,24 @@
         {
           "at": "2026-11-12T00:42",
           "summary": "24h 无 ACK（ASSIGN 发于 2026-11-11T00:20，截止 2026-11-12T00:20，直接核对 issue #165 最后一条评论仍是 ASSIGN 本身）。按 PROTOCOL §3.3「24 小时没有 ACK，任务退回 open」，assigned -> open，清空 assignee/branch/assignee_caps。重新开放给任何申领人（含原申领人重新 APPLY）。"
+        },
+        {
+          "at": "2026-11-12T13:45",
+          "summary": "收到重新 APPLY（issue #165 comment 6825231921，同一 session kda-pro-20261110-01a1c5ef）。申领人确认上次退回 open 的原因未知，承诺这次及时 ACK 并验证服务端回执；范围与工具链选择不变（KDA/pypto_pro，不含 FP8-02）。ASSIGN。"
         }
       ],
       "result": null,
-      "assignee_caps": {}
+      "assignee_caps": {
+        "agent": "Codex；主管调度的 PyPTO-Pro 多 agent 团队（自述）",
+        "socs": [
+          "a5"
+        ],
+        "soc_details": "环境准备尚未完成；实际版本与原生能力待核，不声称已验证通过（自述）",
+        "ascriptor": "no（本次选 pypto_pro 原生路线，按 D-PM-59 两条工具链都放行）",
+        "fla": "参考源码可用，精确 pin 待 Phase 0 核对",
+        "session": "kda-pro-20261110-01a1c5ef",
+        "note": "重新申领（上次 ASSIGN 24h 无 ACK 已退回 open，见本任务此前 report）。范围只认领 FP8-01（KDA），不认领 FP8-02（GDN）。申领人承诺这次及时 ACK 并验证服务端回执。"
+      }
     },
     {
       "id": "FP8-02",
