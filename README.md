@@ -70,7 +70,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | A5-04 | [#50](https://github.com/ddddwee1/ascend_fla_dev/issues/50) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5K-01 | [#76](https://github.com/ddddwee1/ascend_fla_dev/issues/76) | `a5` | bf16、fp32 | ✅ done | ★ 起点 |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ 起点 |
-| FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | 🔵 assigned | ★ 起点 |
+| FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | 🔵 in_progress | ★ 起点 |
 | A5K-02 | [#81](https://github.com/ddddwee1/ascend_fla_dev/issues/81) | `a5` | bf16、fp32 | ✅ done |  |
 | A2-12 | [#39](https://github.com/ddddwee1/ascend_fla_dev/issues/39) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done |  |
