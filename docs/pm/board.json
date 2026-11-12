@@ -7067,7 +7067,7 @@
       "wave": "W0",
       "soc": "a5",
       "priority": "P2",
-      "status": "assigned",
+      "status": "open",
       "model": [],
       "kernel": [
         "kda_fwd_stable"
@@ -7093,8 +7093,8 @@
       "spec": "docs/pm/tasks/FP8-01.md",
       "issue": 165,
       "pr": null,
-      "assignee": "limjiunnbin",
-      "branch": "task/FP8-01",
+      "assignee": null,
+      "branch": null,
       "timebox_h": 24,
       "origin": {
         "kind": "user",
@@ -7104,20 +7104,14 @@
         {
           "at": "2026-11-11T00:20",
           "summary": "收到 APPLY（issue #165 comment 6782931140）。范围、工具链选择（pypto_pro，按 D-PM-59 放行）、对尚未核实项的措辞均诚实（未声称已验证 MXFP8/HiF8 硬件支持、未声称已有可推送 fork）。ASSIGN。同一账号另开 #167 提议 KDA FP16 PyPTO-Pro 工作，按 PROTOCOL §3.9 triage，见该 issue。"
+        },
+        {
+          "at": "2026-11-12T00:42",
+          "summary": "24h 无 ACK（ASSIGN 发于 2026-11-11T00:20，截止 2026-11-12T00:20，直接核对 issue #165 最后一条评论仍是 ASSIGN 本身）。按 PROTOCOL §3.3「24 小时没有 ACK，任务退回 open」，assigned -> open，清空 assignee/branch/assignee_caps。重新开放给任何申领人（含原申领人重新 APPLY）。"
         }
       ],
       "result": null,
-      "assignee_caps": {
-        "agent": "Codex；主管调度的 PyPTO-Pro 多 agent 团队（自述）",
-        "socs": [
-          "a5"
-        ],
-        "soc_details": "A5 严格 host-key 连接与既有 Docker 可写边界已核实（自述）；CANN/OPP、Python/Torch 版本绑定与 pypto_pro 安装核对中，尚不声称 MXFP8/HiF8 原生计算通过",
-        "ascriptor": "no（本次选 pypto_pro 原生路线，按 D-PM-59 两条工具链都放行）",
-        "fla": "oracle 源码可用，精确 pin 待 Phase 0 核对后补",
-        "session": "kda-pro-20261110-01a1c5ef",
-        "note": "范围只认领 FP8-01（KDA），不认领 FP8-02（GDN）——KDA 全族做完才接 GDN，按其自述。同时开了 #167（KDA FP16 PyPTO-Pro 规格协调提案，另案处理，不随本次 ASSIGN 批准）。"
-      }
+      "assignee_caps": {}
     },
     {
       "id": "FP8-02",
