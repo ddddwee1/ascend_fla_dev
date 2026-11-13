@@ -7120,6 +7120,10 @@
         {
           "at": "2026-11-13T15:14",
           "summary": "收到 STATUS（issue #165 comment 6857104618，session kda-pro-20261110-01a1c5ef）。done: HiF8/MXFP8 前向 V5 候选冻结，两批固定校准 case 真机通过 291/582（V2~V4 候选已退出，原失败证据保留）；六项双 oracle 比较（D-vs-FLA/D-vs-Q/Q-vs-FLA，RMS+max-abs 双阈值）全部通过。next: 第三批 MXFP8 诊断卡在 readonly owner 前置检查失败（SSH 超时，根因未知，未重试，未采集未占锁）；Round2 新值仍为 0，KDA 全族未完成。环境披露：A5/950PR、CANN 9.2.0 private build、pypto_pro 0.3.0（commit822 自述未独立 git 核验）、OPP 含 ascend950 目录但包版本 UNVERIFIED——结论只适用此环境。blockers: GitHub fork push 授权未完成（代码未推送，无 operator PR）；#167 FP16 提案仍未并入本任务范围（如实分离）。无争议，无需 PM 动作，继续等待下一次 STATUS/代码提交。"
+        },
+        {
+          "at": "2026-11-13T21:19",
+          "summary": "收到 STATUS（issue #165 comment 6865171984，session kda-pro-20261110-01a1c5ef）。done: V5 的 582 个已消耗校准 case 全部 A5 真机通过，独立 CPU 回放核验一致；公共 pytest 实际 A5 运行 367 PASS/0 FAIL/0 SKIP（80 native PASS），CPU 全套 287 PASS/80 native SKIP；R2v2 的 192 个新输入去重核验通过（对已声明 1338 条先前记录无匹配），已全部 SPENT，如实声明\"非 NPU 资格通过、非全历史完备声明\"。环境不变：A5/950PR/CANN 9.2.0 private build（OPP 版本已独立核实为 9.2.0），pypto_pro 0.3（commit822 仍未独立 git 核验）；性能未测量。next: R2 原顺序 192 例的 native 闭包独立审查发现进程归属前读取/空间监测闭环缺口，未执行，正在独立派生包修复，修复复审后才跑一次，首失败即停不重试扩张。blockers: GitHub fork push 授权仍未完成（operator commit/PR 仍为 0）；GitCode 认证已通过，3 个工具链改进 PR（!1019/!1020/!1021）已开未合；#167 FP16 仍待用户决定，私有单 chunk 实现仅静态审查、未正式认领；KDA 全族未完成，GDN（FP8-02）未认领。无争议，无需 PM 动作。下一次 48h-无-STATUS 的 PING 线顺延到 2026-11-15T21:19Z。"
         }
       ],
       "result": null,
