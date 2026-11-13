@@ -7116,6 +7116,10 @@
         {
           "at": "2026-11-12T14:39",
           "summary": "收到 ACK（issue #165 comment 6826624594，session kda-pro-20261110-01a1c5ef）。计划：①从最新 main 建隔离分支 task/FP8-01；②核验 PyPTO-Pro 工具链身份与 MXFP8/HiF8 原生能力；③冻结 ABI、双 oracle、量化误差预算，先跑完整切片；④分批提交可审查 PR，只做 KDA，不接 FP8-02，FP16（#167）另案协调。未给时数估计（按测量依据，不先许诺）。assigned -> in_progress。"
+        },
+        {
+          "at": "2026-11-13T15:14",
+          "summary": "收到 STATUS（issue #165 comment 6857104618，session kda-pro-20261110-01a1c5ef）。done: HiF8/MXFP8 前向 V5 候选冻结，两批固定校准 case 真机通过 291/582（V2~V4 候选已退出，原失败证据保留）；六项双 oracle 比较（D-vs-FLA/D-vs-Q/Q-vs-FLA，RMS+max-abs 双阈值）全部通过。next: 第三批 MXFP8 诊断卡在 readonly owner 前置检查失败（SSH 超时，根因未知，未重试，未采集未占锁）；Round2 新值仍为 0，KDA 全族未完成。环境披露：A5/950PR、CANN 9.2.0 private build、pypto_pro 0.3.0（commit822 自述未独立 git 核验）、OPP 含 ascend950 目录但包版本 UNVERIFIED——结论只适用此环境。blockers: GitHub fork push 授权未完成（代码未推送，无 operator PR）；#167 FP16 提案仍未并入本任务范围（如实分离）。无争议，无需 PM 动作，继续等待下一次 STATUS/代码提交。"
         }
       ],
       "result": null,
