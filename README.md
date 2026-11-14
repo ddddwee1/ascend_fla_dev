@@ -52,15 +52,15 @@ _首个目标算子族，Kimi-Linear 用它_
 
 | kernel | 归属 | BF16 | FP32 | 进度 | 下一步 |
 |---|---|---|---|---|---|
-| `kda_fwd_stable` | 可申领 | ✅ 原生 · A5 真机 | ⛔ 拒绝 | 7/13 | [#30](https://github.com/ddddwee1/ascend_fla_dev/issues/30) A2-04 |
-| `kda_bwd_stable` | 可申领 | ✅ 原生 · A5 真机 | — | 5/11 | [#109](https://github.com/ddddwee1/ascend_fla_dev/issues/109) FMT-02 |
-| `kda_fused_recurrent` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | 6/13 | [#105](https://github.com/ddddwee1/ascend_fla_dev/issues/105) BF-06 |
+| `kda_fwd_stable` | 可申领 | ✅ 原生 · A5 真机 | ⛔ 拒绝 | 7/13 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) KDA-P1 |
+| `kda_bwd_stable` | 可申领 | ✅ 原生 · A5 真机 | — | 5/11 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) KDA-P1 |
+| `kda_fused_recurrent` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | 6/13 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) KDA-P1 |
 | `kda_fwd` | 上游单元 | ✅ 原生 · A5 真机 | — | 5/9 passed | _上游 ascriptor 单元，本仓用 kda_fwd_stable 取代_ |
 | `kda_bwd` | 上游单元 | ✅ 原生 · A5 真机 | — | 4/9 passed，1 项 gap | _上游 ascriptor 单元，本仓用 kda_bwd_stable 取代_ |
 | `kda_layout` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | — | _本仓自写的搬运 / 转换单元（FMT-02，已合入）：token-major ↔ head/chunk-major 布局、BF16 / FP32 转换与缺省 state / dht 零填充，六个自编译 vector kernel（≤4096 元素 tile 的五维 NDDMA）；只在 CANN 9.1.0-beta.1 的 A5 环境验证，前向比原 host 路径慢 1.67–2.32×；存量 host 算术（_scan_states 等）仍在，见 D-PM-42_ |
 | `kda_prep` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | 5/5 | [#106](https://github.com/ddddwee1/ascend_fla_dev/issues/106) BF-07 |
 
-<details><summary>kda_fwd_stable —— 7/13 完成，起点 A2-04、FMT-02、A2-03、A5K-01、KDA-P1、FP8-01、A5-04</summary>
+<details><summary>kda_fwd_stable —— 7/13 完成，起点 KDA-P1、A2-04、FMT-02、A2-03、A5K-01、FP8-01、A5-04</summary>
 
 | 任务 | issue | SoC | dtype | 状态 | 说明 |
 |---|---|---|---|---|---|
@@ -69,7 +69,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | A2-03 | [#34](https://github.com/ddddwee1/ascend_fla_dev/issues/34) | `a2` | bf16、fp32 | ✅ done | ★ 起点 |
 | A5-04 | [#50](https://github.com/ddddwee1/ascend_fla_dev/issues/50) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5K-01 | [#76](https://github.com/ddddwee1/ascend_fla_dev/issues/76) | `a5` | bf16、fp32 | ✅ done | ★ 起点 |
-| KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ 起点 |
+| KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | ⬜ open | ★ 起点 |
 | FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | 🔵 in_progress | ★ 起点 |
 | A5K-02 | [#81](https://github.com/ddddwee1/ascend_fla_dev/issues/81) | `a5` | bf16、fp32 | ✅ done |  |
 | A2-12 | [#39](https://github.com/ddddwee1/ascend_fla_dev/issues/39) | `a2` | bf16、fp32 | ✅ done |  |
@@ -80,7 +80,7 @@ _首个目标算子族，Kimi-Linear 用它_
 
 </details>
 
-<details><summary>kda_bwd_stable —— 5/11 完成，起点 FMT-02、A2-09、KDA-P1、A2-K1、A5-04、A5-05</summary>
+<details><summary>kda_bwd_stable —— 5/11 完成，起点 KDA-P1、FMT-02、A2-09、A2-K1、A5-04、A5-05</summary>
 
 | 任务 | issue | SoC | dtype | 状态 | 说明 |
 |---|---|---|---|---|---|
@@ -89,7 +89,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done | ★ 起点 |
 | A5-04 | [#50](https://github.com/ddddwee1/ascend_fla_dev/issues/50) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5-05 | [#51](https://github.com/ddddwee1/ascend_fla_dev/issues/51) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
-| KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ 起点 |
+| KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | ⬜ open | ★ 起点 |
 | A2-13 | [#40](https://github.com/ddddwee1/ascend_fla_dev/issues/40) | `a2` | bf16、fp32 | ✅ done |  |
 | A5K-03 | [#120](https://github.com/ddddwee1/ascend_fla_dev/issues/120) | `a5` | bf16 | ✅ done |  |
 | A2-15 | [#42](https://github.com/ddddwee1/ascend_fla_dev/issues/42) | `a2` | bf16、fp32 | 🔵 assigned |  |
@@ -98,7 +98,7 @@ _首个目标算子族，Kimi-Linear 用它_
 
 </details>
 
-<details><summary>kda_fused_recurrent —— 6/13 完成，起点 BF-06、RT-01、A2-03、KDA-P1、KDA-P2、A2-K1、A5-01、A5-02、A5-03</summary>
+<details><summary>kda_fused_recurrent —— 6/13 完成，起点 KDA-P1、BF-06、RT-01、A2-03、KDA-P2、A2-K1、A5-01、A5-02、A5-03</summary>
 
 | 任务 | issue | SoC | dtype | 状态 | 说明 |
 |---|---|---|---|---|---|
@@ -108,7 +108,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | A5-01 | [#47](https://github.com/ddddwee1/ascend_fla_dev/issues/47) | `a5` | fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5-02 | [#48](https://github.com/ddddwee1/ascend_fla_dev/issues/48) | `a5` | fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5-03 | [#49](https://github.com/ddddwee1/ascend_fla_dev/issues/49) | `a5` | fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
-| KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | 🔵 assigned | ★ 起点 |
+| KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | ⬜ open | ★ 起点 |
 | KDA-P2 | [#158](https://github.com/ddddwee1/ascend_fla_dev/issues/158) | `a5` | fp32、bf16 | ✅ done | ★ 起点 |
 | RT-01 | [#163](https://github.com/ddddwee1/ascend_fla_dev/issues/163) | `a5` | fp32、bf16 | ✅ done | ★ 起点 |
 | A2-14 | [#41](https://github.com/ddddwee1/ascend_fla_dev/issues/41) | `a2` | bf16、fp32 | ✅ done |  |
