@@ -7140,6 +7140,10 @@
         {
           "at": "2026-11-14T14:41",
           "summary": "STATUS 编辑追加：新增一组同步公开调用墙钟观察（wall16批次，HiF8/MXFP8 各5次同步调用样本，明确声明\"不是 kernel 时间或相互速度基线\"，性能/85%/qualification 均未放行）。本地交付 HEAD 推进到 eea47d31（仅新增研究文档，22 个候选 blob/runtime/tests 不变），仍未 push，operator PR 仍为 0。next: 准备 HiF8 硬件采样小试点（1 次排除 cold/warm + 1 次 active，尚未执行）。FP16 范围请求已补充到 #167，等用户决定。无争议，无需 PM 动作。"
+        },
+        {
+          "at": "2026-11-14T19:04",
+          "summary": "STATUS 编辑追加：新增入口物理存储校验（仅允许 dense ND2 或 rank4 NCHW0，拒绝 bool/外来枚举等，不隐式 cast/copy/回退）；kernel 数学/编排不变。完整 host 回归 1946 passed/136 skipped，gen_matrix/pm_board --check 均过。删除 4 个依赖失败构造的新增 opt-in packed 用例，保留原基线。packed 原生拒绝路径仍 UNVERIFIED（NCHW->NZ 等多种失败码，未返回 packed buffer，已停止进一步探测）。本地 HEAD ec011084，仍未 push（GitHub fork App 访问仍未包含 limjiunnbin）。next: 已备妥完整功能 PR 材料，等 fork 访问恢复后发布。无新决策点，无需 PM 动作。"
         }
       ],
       "result": null,
