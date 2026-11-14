@@ -7132,6 +7132,10 @@
         {
           "at": "2026-11-14T08:45",
           "summary": "收到 RISK write-set-expansion（issue #165 comment 6874736388）：tests/test_kda_decode.py:114 期望值仍是 \"P1\"，与 gaps.json 2026-11-02 已记录的 P1->P0 severity promotion 不同步（预先存在的失败，base/candidate 同样 21 failed，非本次引入）。申领人给出精确一行 diff 并提出二选一：扩 FP8-01 写集，或归入已分配但无评论/无 PR 的 KDA-P1（#149）。PM 查过冲突：纯测试字面值同步、不涉及 kernel/math/契约，批准扩 FP8-01 写集（仅此文件、仅此一行 diff），回复见 issuecomment-6875048825。顺带发现：KDA-P1（#149）current assigned/pr=null/0 comments，与本 session 此前持续复述的\"PR #151 合入被分类器拦下\"不符——PR #151 查无此号（404），那条复述系误传，后续 loop 不再提它。"
+        },
+        {
+          "at": "2026-11-14T09:37",
+          "summary": "STATUS 更新（同一 comment 6873229057 被编辑追加）：PM 批准的一行修正（P1->P0）已单独提交，固定真实 ascriptor/FLA 依赖后完整 host pytest 1882 passed/134 skipped/exit0，gen_matrix --check 与 pm_board --check 均各自单独跑过、通过。旧 native 证据仍标原测试版本，未因这行改动重标源码哈希。本地交付提交 51d82fd 已就绪但仍未 push（fork push 授权未完成，operator PR 仍为 0）。另：对应的 RISK 评论（6874736388）REV02 追加同一候选下整套 host suite 从 21 failed 降到仅剩这 1 个已修复项，确认\"RISK 不等于批准\"的措辞——本 round 无新决策点。无需 PM 动作。"
         }
       ],
       "result": null,
