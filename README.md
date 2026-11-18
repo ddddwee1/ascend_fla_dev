@@ -60,7 +60,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | `kda_layout` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | — | _本仓自写的搬运 / 转换单元（FMT-02，已合入）：token-major ↔ head/chunk-major 布局、BF16 / FP32 转换与缺省 state / dht 零填充，六个自编译 vector kernel（≤4096 元素 tile 的五维 NDDMA）；只在 CANN 9.1.0-beta.1 的 A5 环境验证，前向比原 host 路径慢 1.67–2.32×；存量 host 算术（_scan_states 等）仍在，见 D-PM-42_ |
 | `kda_prep` | 可申领 | ✅ 原生 · A5 真机 | ✅ 原生 · A5 真机 | 5/5 | [#106](https://github.com/ddddwee1/ascend_fla_dev/issues/106) BF-07 |
 
-<details><summary>kda_fwd_stable —— 7/13 完成，起点 KDA-P1、A2-04、FMT-02、A2-03、A5K-01、FP8-01、A5-04</summary>
+<details><summary>kda_fwd_stable —— 7/13 完成，起点 KDA-P1、FP8-01、A2-04、FMT-02、A2-03、A5K-01、A5-04</summary>
 
 | 任务 | issue | SoC | dtype | 状态 | 说明 |
 |---|---|---|---|---|---|
@@ -70,7 +70,7 @@ _首个目标算子族，Kimi-Linear 用它_
 | A5-04 | [#50](https://github.com/ddddwee1/ascend_fla_dev/issues/50) | `a5` | bf16、fp32 | 🔒 gated (wave:W-A3) | ★ 起点 |
 | A5K-01 | [#76](https://github.com/ddddwee1/ascend_fla_dev/issues/76) | `a5` | bf16、fp32 | ✅ done | ★ 起点 |
 | KDA-P1 | [#149](https://github.com/ddddwee1/ascend_fla_dev/issues/149) | `a5` | fp32 | ⬜ open | ★ 起点 |
-| FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | 🔵 in_progress | ★ 起点 |
+| FP8-01 | [#165](https://github.com/ddddwee1/ascend_fla_dev/issues/165) | `a5` | mxfp8、hif8 | ⬜ open | ★ 起点 |
 | A5K-02 | [#81](https://github.com/ddddwee1/ascend_fla_dev/issues/81) | `a5` | bf16、fp32 | ✅ done |  |
 | A2-12 | [#39](https://github.com/ddddwee1/ascend_fla_dev/issues/39) | `a2` | bf16、fp32 | ✅ done |  |
 | A2-K1 | [#44](https://github.com/ddddwee1/ascend_fla_dev/issues/44) | `a2` | bf16、fp32 | ✅ done |  |
