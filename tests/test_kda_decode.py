@@ -111,7 +111,7 @@ def test_decode_gap_records_the_call_overhead_finding():
     gaps = json.loads((ROOT / "docs/matrix/gaps.json").read_text(encoding="utf-8"))
     by = {g["id"]: g for g in gaps["gaps"]}
     assert "decode-call-overhead" in by, "gaps.json 里没有 decode-call-overhead"
-    assert by["decode-call-overhead"]["severity"] == "P1"
+    assert by["decode-call-overhead"]["severity"] == "P0"
     # decode 缺口不能再说"算子完全缺失" —— KDA 那半已经做了
     assert "完全缺失" not in by["fused-recurrent-missing"]["title"]
 
